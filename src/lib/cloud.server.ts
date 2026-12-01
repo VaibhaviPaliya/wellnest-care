@@ -29,7 +29,7 @@ export async function ensureDemoData(admin: Admin): Promise<void> {
     ...seedTherapists.map((x, i) => ({ kind: "therapist", id: x.id, ord: i, data: x })),
     ...seedDelivery.map((x, i) => ({ kind: "delivery", id: x.id, ord: i, data: x })),
     ...freshCare().plans.map((x, i) => ({ kind: "plan", id: x.id, ord: i, data: x })),
-  ].map((r) => ({ ...r, data: r.data as unknown as Json }));
+  ].map((r) => ({ ...r, data: r.data as unknown as NonNullable<Json> }));
   const { error: catErr } = await admin.from("catalog").upsert(rows, { onConflict: "kind,id", ignoreDuplicates: true });
   if (catErr) throw new Error("Could not load the partner catalogue");
 
@@ -53,14 +53,14 @@ export async function ensureDemoData(admin: Admin): Promise<void> {
   // Sample bookings and alerts
   const bookings = seedBookings.map((b) => {
     const data = { ...b, seniorId: ids[b.seniorId], bookedBy: ids[b.bookedBy] };
-    return { id: b.id, senior_id: data.seniorId, booked_by: data.bookedBy, data: data as unknown as Json };
+    return { id: b.id, senior_id: data.seniorId, booked_by: data.bookedBy, data: data as unknown as NonNullable<Json> };
   });
   await admin.from("bookings").upsert(bookings, { onConflict: "id", ignoreDuplicates: true });
   const seniorOf = (seedId: string) => seedUsers.find((u) => u.id === seedId)?.role === "senior" ? seedId : seedUsers.find((u) => u.id === seedId)?.linkedSeniorIds[0];
   const notices = seedNotices.map((n) => {
     const { id, userId, ...rest } = n;
     const senior = seniorOf(userId);
-    return { id, user_id: ids[userId], senior_id: senior ? ids[senior] : null, data: rest as unknown as Json };
+    return { id, user_id: ids[userId], senior_id: senior ? ids[senior] : null, data: rest as unknown as NonNullable<Json> };
   });
   await admin.from("notices").upsert(notices, { onConflict: "id", ignoreDuplicates: true });
 

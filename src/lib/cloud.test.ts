@@ -114,6 +114,6 @@ describe("Loading from Cloud", () => {
 
   it("hides the internal email used for mobile accounts", () => {
     expect(isPhoneEmail(phoneEmail("9000000001"))).toBe(true);
-    expect(toUser({ id: "x", name: "X", username: null, phone: "9000000001", email: phoneEmail("9000000001"), age: null, city: null, address: null, consent_at: null, health: null, role: "family", linked_senior_ids: [] }).email).toBeUndefined();
+    expect(toUser({ id: "x", name: "X", username: null, phone: "9000000001", email: phoneEmail("9000000001"), age: null, city: null, address: null, consent_at: null, health: null, role: "family", linked_senior_ids: [], pincode: null, state: null, home_lat: null, home_lng: null }).email).toBeUndefined();
   });
 });
