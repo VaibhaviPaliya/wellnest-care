@@ -41,7 +41,8 @@ ok(!(await as(P, t => t`update catalog set data = data || '{"verified":true}' wh
 ok((await sql`select (data->>'verified')::boolean v from catalog where id = ${pid}`)[0].v === false, '… and it stays unverified');
 
 // Who sees the pending listing
-const sees = async (uid, id) => ((await as(uid, t => t`select id from catalog where id = ${id}`)).v ?? []).length === 1;
+// 0013+: other users read listings through catalog_for_me() (private fields removed), not the table.
+const sees = async (uid, id) => { const viaFn = await as(uid, t => t`select id from catalog_for_me() where id = ${id}`); const r = viaFn.ok ? viaFn : await as(uid, t => t`select id from catalog where id = ${id}`); return (r.v ?? []).length === 1; };
 ok(await sees(P, pid), 'the partner sees their own pending listing');
 ok(!(await sees(K, pid)), 'customers do not see a pending listing');
 ok(!(await sees(Q, pid)), 'other accounts do not see a pending listing');

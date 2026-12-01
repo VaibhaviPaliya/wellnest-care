@@ -6,6 +6,8 @@ import { Link2, UserRound } from "lucide-react";
 import { PageTitle, Shell } from "@/components/Shell";
 import { useStore } from "@/lib/store";
 import { CONDITION_LABEL, DEMO_OTP } from "@/lib/seed";
+import { sendLinkCode } from "@/lib/family.functions";
+import { useCountdown } from "@/components/MobileVerify";
 import { addressOf } from "@/lib/pincode";
 import { HealthForm } from "@/components/HealthForm";
 
@@ -24,16 +26,30 @@ export const Route = createFileRoute("/family")({
 });
 
 function Family() {
-  const { db, me, senior, linkSenior, setActiveSenior, saveHealth } = useStore();
+  const { db, me, senior, linkSenior, setActiveSenior, saveHealth, cloud } = useStore();
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<{ mode: "sms" | "demo"; ref?: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const timer = useCountdown();
   const [editing, setEditing] = useState(false);
   const linked = db.users.filter((u) => me?.linkedSeniorIds.includes(u.id));
+  // The code goes by SMS to the SENIOR's phone; they read it out. Without it, nobody can link to their account.
+  const send = async () => {
+    setBusy(true);
+    try {
+      const r = cloud ? await sendLinkCode({ data: { phone } }) : { mode: "demo" as const, ref: undefined, resendAfter: 30 };
+      setSent({ mode: r.mode, ref: r.ref }); setOtp(""); timer.start(r.resendAfter);
+      toast.success(r.mode === "sms" ? `Code sent by SMS to +91 ${phone}. Ask them to read it out to you.` : `Demo mode — use code ${DEMO_OTP}.`);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't send the code."); }
+    finally { setBusy(false); }
+  };
   const link = async () => {
-    if (otp !== DEMO_OTP) return toast.error("Wrong code. Demo code is 123456.");
-    const err = await linkSenior(phone);
-    if (err) toast.error(err); else { toast.success("Linked! You’ll now get their alerts."); setPhone(""); setOtp(""); setSent(false); }
+    if (!cloud && otp !== DEMO_OTP) return toast.error("That code is not correct.");
+    setBusy(true);
+    const err = await linkSenior(phone, otp, sent?.ref);
+    setBusy(false);
+    if (err) toast.error(err); else { toast.success("Linked! You’ll now get their alerts."); setPhone(""); setOtp(""); setSent(null); }
   };
   return (
     <>
@@ -53,14 +69,15 @@ function Family() {
       </section>}
       <div className="surface mt-6 max-w-xl p-6">
         <h2 className="flex items-center gap-2 text-lg font-bold"><Link2 className="h-6 w-6" />Link a senior</h2>
-        <p className="mt-1 text-muted-foreground">Demo approval uses code {DEMO_OTP}; no SMS is sent. Try 9876500001.</p>
+        <p className="mt-1 text-muted-foreground">We’ll text a code to the senior’s phone. They read it out to you — that’s how they agree to share their bookings and health profile with you.</p>
         <label htmlFor="sp" className="mb-1 mt-4 block font-bold">Senior’s mobile number</label>
-        <input id="sp" className="field" inputMode="numeric" maxLength={10} value={phone} onChange={(e) => { setPhone(e.target.value.replace(/\D/g, "")); setSent(false); setOtp(""); }} />
+        <input id="sp" className="field" inputMode="numeric" maxLength={10} value={phone} onChange={(e) => { setPhone(e.target.value.replace(/\D/g, "")); setSent(null); setOtp(""); }} />
         {sent && (<>
-          <label htmlFor="so" className="mb-1 mt-4 block font-bold">Code from their phone (demo: {DEMO_OTP})</label>
-          <input id="so" className="field" inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} />
+          <label htmlFor="so" className="mb-1 mt-4 block font-bold">Code from their phone{sent.mode === "demo" ? ` (demo: ${DEMO_OTP})` : ""}</label>
+          <input id="so" className="field" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} />
+          <p className="mt-1 text-sm">{timer.left > 0 ? <span className="text-muted-foreground">Resend in {timer.left}s</span> : <button type="button" className="font-semibold text-primary underline" disabled={busy} onClick={() => void send()}>Resend code</button>}</p>
         </>)}
-        <Button variant="care" size="care" className="btn btn-primary mt-4 w-full" disabled={phone.length !== 10} onClick={() => (sent ? void link() : (setSent(true), toast.success(`Approval code sent. Demo: ${DEMO_OTP}`)))}>{sent ? "Link account" : "Send approval code"}</Button>
+        <Button variant="care" size="care" className="btn btn-primary mt-4 w-full" disabled={phone.length !== 10 || busy || (!!sent && otp.length < 4)} onClick={() => void (sent ? link() : send())}>{sent ? "Link account" : busy ? "Sending…" : "Send code to their phone"}</Button>
       </div>
     </>
   );

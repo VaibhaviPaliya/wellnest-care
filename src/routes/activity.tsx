@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { safeFileUrl, safeWebUrl } from "@/lib/safeUrl";
 import { ReviewForm } from "@/components/ReviewForm";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -87,8 +88,8 @@ function BookingCard({ b }: { b: Booking }) {
         </div>
         <span className="flex flex-col items-end gap-1"><span className={`tag ${missed ? "bg-red-100 text-red-800" : ""}`}>{t(STATUS_LABEL[status])}</span>{!b.subscriptionId && b.status !== "cancelled" && <span className="tag bg-success text-success-foreground">{t("Paid")}</span>}</span>
       </div>
-      {b.videoUrl && !isClosed({ status }) && <a href={b.videoUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-4">Join online class</a>}
-      {b.prescriptionData && <a href={b.prescriptionData} download={b.prescription} className="mt-3 inline-block text-primary underline">View prescription: {b.prescription}</a>}
+      {safeWebUrl(b.videoUrl) && !isClosed({ status }) && <a href={safeWebUrl(b.videoUrl)} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-4">Join online class</a>}
+      {safeFileUrl(b.prescriptionData) && <a href={safeFileUrl(b.prescriptionData)} download={b.prescription} className="mt-3 inline-block text-primary underline">View prescription: {b.prescription}</a>}
       <BookingTracker booking={b} />
 
       {missed && (

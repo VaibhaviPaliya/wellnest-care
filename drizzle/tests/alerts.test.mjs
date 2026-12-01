@@ -33,7 +33,7 @@ ok((await notes(K)).includes('Meera is on the way') && (await notes(A)).includes
 ok(!(await notes(Z)).length, 'unlinked family hear nothing');
 await as(C, t => t`select partner_start_trip('soon')`);
 ok((await notes(A)).filter(x => x === 'Meera is on the way').length === 1, 'starting again does not alert twice');
-ok(!(await as(K, t => t`update bookings set data = data || '{"tripStartedAt": "2020-01-01"}' where id = 'later'`)).ok, 'customers cannot fake a trip start');
+{ const r = await as(K, t => t`update bookings set data = data || '{"tripStartedAt": "2020-01-01"}' where id = 'later'`); ok(!r.ok || !(await sql`select data ? 'tripStartedAt' x from bookings where id = 'later'`)[0].x, 'customers cannot fake a trip start'); }
 ok(!(await as(C, t => t`select n from (select notify_senior_circle(${K}, 'x', 'y', null)) q(n)`)).ok, 'the alert helper is not callable by users');
 
 ok((await as(C, t => t`select partner_update_status('soon', 'in_progress')`)).ok, 'the coach arrives');

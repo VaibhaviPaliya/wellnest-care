@@ -1,5 +1,6 @@
 import { ChefHat, Cross } from "lucide-react";
 import { useStore } from "@/lib/store";
+import { safeFileUrl } from "@/lib/safeUrl";
 import type { PartnerKind } from "@/lib/seed";
 
 const HUES = [168, 24, 205, 280, 340, 45, 120];
@@ -41,9 +42,9 @@ export function PartnerAvatar({
   const photo = usePartnerPhoto(kind, id);
   const style = { width: size, height: size };
   const base = `shrink-0 overflow-hidden rounded-full border-2 border-card shadow-sm ${className}`;
-  if (photo)
+  if (safeFileUrl(photo, false))
     return (
-      <img src={photo} alt={`Photo of ${name}`} style={style} className={`${base} object-cover`} />
+      <img src={safeFileUrl(photo, false)} alt={`Photo of ${name}`} style={style} className={`${base} object-cover`} />
     );
   const hue = HUES[hash(id + name) % HUES.length];
   if (kind === "kitchen" || kind === "pharmacy") {

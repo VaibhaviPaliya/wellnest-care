@@ -22,10 +22,6 @@ type Completion = CareData["completions"][number];
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const json = (x: unknown) => x as Json;
-export const requiredCatalogJson = (x: unknown): NonNullable<Json> => {
-  if (x === null || x === undefined) throw new Error("Catalogue entries must include data.");
-  return x as NonNullable<Json>;
-};
 export const completionId = (c: Completion) => `done:${c.seniorId}:${c.planId}:${c.date}:${c.day}`;
 export const alertId = (bookingId: string) => `alert:${bookingId}`;
 
@@ -62,13 +58,17 @@ export function isSchemaMissing(e: { code?: string; message?: string } | null | 
 
 type RiderPrivate = { delivery_id: string; phone: string; rider_user: string | null; aadhaar_name: string | null; doc_uploaded_at: string | null };
 
+const catalogTable = (client: Client) => client.from("catalog").select("kind,id,ord,data").neq("kind", "meta").order("ord");
+
 export async function loadCloud(client: Client): Promise<Shared> {
   // Mark coach/therapist sessions that were never started as "missed" (migration 0012) before reading bookings.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   try { await (client as any).rpc("close_overdue_bookings"); } catch { /* older Cloud: shown as missed by the app anyway */ }
   const [people, catalog, bookings, notices, care] = await Promise.all([
     client.rpc("visible_people"),
-    client.from("catalog").select("kind,id,ord,data").neq("kind", "meta").order("ord"),
+    // Listings without partners' private fields (licence, mobile, address…) — migration 0013; older Cloud: the table.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (client as any).rpc("catalog_for_me").then((r: { error: { code?: string; message?: string } | null }) => (r.error && isSchemaMissing(r.error) ? client.from("catalog").select("kind,id,ord,data").neq("kind", "meta").order("ord") : r)) as ReturnType<typeof catalogTable>,
     client.from("bookings").select("data").order("created_at", { ascending: false }),
     client.from("notices").select("id,user_id,data").order("created_at", { ascending: false }),
     client.from("care_items").select("id,kind,senior_id,data"),
@@ -82,7 +82,7 @@ export async function loadCloud(client: Client): Promise<Shared> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (client as any).from("care_plans").select("id,senior_id,starts,ends,price,verified,granted_by"),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (client as any).from("app_settings").select("key,value"),
+    (client as any).rpc("app_rates").then((r: { error: { code?: string; message?: string } | null }) => (r.error && isSchemaMissing(r.error) ? (client as any).from("app_settings").select("key,value") : r)),
   ]);
   type PlanRow = { id: string; senior_id: string; starts: string; ends: string; price: number; verified: boolean; granted_by: string | null };
   const carePlans: CarePlan[] = (plans?.error ? [] : ((plans?.data ?? []) as PlanRow[])).map((p) => ({ id: p.id, seniorId: p.senior_id, starts: p.starts, ends: p.ends, price: p.price, verified: p.verified, free: !!p.granted_by }));
@@ -120,7 +120,7 @@ export type Op =
   | { t: "profile"; values: Database["public"]["Tables"]["profiles"]["Update"] }
   | { t: "seniorProfile"; senior: string; health: HealthProfile | null; address: string | null; pincode: string | null; city: string | null; state: string | null; homeLat: number | null; homeLng: number | null }
   | { t: "unlink"; family: string; senior: string }
-  | { t: "catalog"; rows: { kind: string; id: string; ord: number; data: NonNullable<Json> }[] }
+  | { t: "catalog"; rows: { kind: string; id: string; ord: number; data: Json }[] }
   | { t: "insert"; table: "bookings" | "notices" | "care_items"; rows: Record<string, unknown>[] }
   | { t: "update"; table: "bookings" | "notices" | "care_items"; id: string; values: Record<string, unknown> }
   | { t: "delete"; table: "care_items" | "notices"; ids: string[] };
@@ -170,14 +170,14 @@ export function planWrites(prev: DB, next: DB, meId: string): Op[] {
     for (const s of old.linkedSeniorIds) if (!u.linkedSeniorIds.includes(s)) ops.push({ t: "unlink", family: u.id, senior: s });
   }
   // Partner catalogue and exercise plans (admin only; RLS refuses anyone else)
-  const cat: { kind: string; id: string; ord: number; data: NonNullable<Json> }[] = [];
+  const cat: { kind: string; id: string; ord: number; data: Json }[] = [];
   for (const key of Object.keys(CATALOG) as CatalogKey[]) {
     const list = next[key] as { id: string }[];
     const c = changes(prev[key] as { id: string }[], list, (x) => x.id);
-    for (const x of [...c.added, ...c.changed]) cat.push({ kind: CATALOG[key], id: x.id, ord: list.indexOf(x), data: requiredCatalogJson(key === "delivery" ? publicRider(x as DeliveryPartner) : x) });
+    for (const x of [...c.added, ...c.changed]) cat.push({ kind: CATALOG[key], id: x.id, ord: list.indexOf(x), data: json(key === "delivery" ? publicRider(x as DeliveryPartner) : x) });
   }
   const plans = changes(prev.care.plans, next.care.plans, (x) => x.id);
-  for (const x of [...plans.added, ...plans.changed]) cat.push({ kind: "plan", id: x.id, ord: next.care.plans.indexOf(x), data: requiredCatalogJson(x) });
+  for (const x of [...plans.added, ...plans.changed]) cat.push({ kind: "plan", id: x.id, ord: next.care.plans.indexOf(x), data: json(x) });
   if (cat.length) ops.push({ t: "catalog", rows: cat });
   // Bookings: insert new, update changed (status, review, delivery partner)
   const b = changes(prev.bookings, next.bookings, (x) => x.id);

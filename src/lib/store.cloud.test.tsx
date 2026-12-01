@@ -35,7 +35,7 @@ vi.mock("@/integrations/supabase/client", () => ({
       verifyOtp: async () => ({ error: null }),
     },
     from: (t: string) => chain(t),
-    rpc: async (name: string) => (name === "visible_people" ? { data: people, error: null } : { data: null, error: null }),
+    rpc: async (name: string) => (name === "visible_people" ? { data: people, error: null } : name === "catalog_for_me" ? { data: tables["catalog"], error: null } : { data: null, error: null }),
     channel: () => { const c = { on: () => c, subscribe: () => c }; return c; },
     removeChannel: async () => {},
   },

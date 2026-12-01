@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { safeFileUrl } from "@/lib/safeUrl";
 import { CertificateQueue } from '@/components/Certificates';
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -130,7 +131,7 @@ function Admin() {
             <tbody>
               {db.bookings.filter((b) => [b.title, b.partnerName, uName(b.seniorId)].join(" ").toLowerCase().includes(query.toLowerCase())).map((b) => (
                 <tr key={b.id} className="border-b">
-                  <td className="p-3 font-bold">{b.title}{b.prescriptionData && <a href={b.prescriptionData} download={b.prescription} className="mt-2 block text-sm text-primary underline">View prescription</a>}<p className="text-sm font-normal text-muted-foreground">{b.detail}</p></td><td className="p-3">{uName(b.seniorId)}</td><td className="p-3">{uName(b.bookedBy)}</td>
+                  <td className="p-3 font-bold">{b.title}{safeFileUrl(b.prescriptionData) && <a href={safeFileUrl(b.prescriptionData)} download={b.prescription} className="mt-2 block text-sm text-primary underline">View prescription</a>}<p className="text-sm font-normal text-muted-foreground">{b.detail}</p></td><td className="p-3">{uName(b.seniorId)}</td><td className="p-3">{uName(b.bookedBy)}</td>
                   <td className="p-3">{b.partnerName}{b.deliveryName && <p className="text-sm text-muted-foreground">Delivery: {b.deliveryName}</p>}</td><td className="p-3">{fmtWhen(b.when)}</td><td className="p-3">₹{b.amount}</td>
                   <td className="p-3"><span className="tag">{STATUS_LABEL[b.status]}</span>{(() => { const steps = FLOW[b.type]; const idx = steps.indexOf(b.status); const next = idx >= 0 ? steps[idx + 1] : undefined; return next ? <Button variant="care" size="care" className="btn btn-outline mt-2 min-h-11 text-sm" onClick={() => setStatus(b.id, next)}>{b.status === "pending_review" ? "Approve order" : `Mark ${STATUS_LABEL[next]}`}</Button> : null; })()}{canCancel(b) && <Button variant="care" size="care" className="mt-2 block text-sm text-destructive underline" onClick={() => setStatus(b.id, "cancelled")}>Cancel order</Button>}</td>
                   <td className="p-3">{b.review ? `${"★".repeat(b.review.rating)}` : "—"}</td>

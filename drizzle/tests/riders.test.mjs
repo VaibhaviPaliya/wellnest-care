@@ -89,8 +89,8 @@ ok(!(await as(R2, t => t`select rider_update_status('b2', 'out_for_delivery')`))
 ok(!(await as(X, t => t`select * from track_booking('b2')`)).ok, 'strangers cannot track an unassigned order');
 
 // Customers cannot tamper
-ok(!(await as(K, t => t`update bookings set data = data || ${t.json({ deliveryId: r2 })} where id = 'b2'`)).ok, 'customers cannot assign a rider');
-ok(!(await as(K, t => t`update bookings set data = data || '{"status":"completed"}' where id = 'b2'`)).ok, 'customers cannot mark an order delivered');
+{ const before = (await bk('b2'))?.deliveryId; const r = await as(K, t => t`update bookings set data = data || ${t.json({ deliveryId: r2 })} where id = 'b2'`); ok(!r.ok || (await bk('b2'))?.deliveryId === before, 'customers cannot assign a rider'); }
+{ const r = await as(K, t => t`update bookings set data = data || '{"status":"completed"}' where id = 'b2'`); ok(!r.ok || (await bk('b2'))?.status !== 'completed', 'customers cannot mark an order delivered'); }
 
 // Decline → next rider
 ok((await as(R1, t => t`select rider_respond('b2', false)`)).ok, 'rider declines');

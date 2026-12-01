@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "./revenue";
-import { alertId, isPhoneEmail, loadCloud, phoneEmail, planWrites, requiredCatalogJson, toUser, type Op } from "./cloud";
+import { alertId, isPhoneEmail, loadCloud, phoneEmail, planWrites, toUser, type Op } from "./cloud";
 import { freshCare } from "./care";
 import { seedBookings, seedCoaches } from "./seed";
 import type { DB } from "./store";
@@ -17,13 +17,6 @@ const base = (over: Partial<DB> = {}): DB => ({
   care: { ...freshCare() }, currentUserId: K, activeSeniorId: null, updatedAt: 0, ...over,
 });
 const kinds = (ops: Op[]) => ops.map((o) => (o.t === "insert" || o.t === "update" || o.t === "delete" ? `${o.t}:${o.table}` : o.t));
-
-describe("required catalogue data", () => {
-  it("rejects null data before catalogue writes", () => {
-    expect(() => requiredCatalogJson(null)).toThrow("Catalogue entries must include data.");
-    expect(requiredCatalogJson({ id: "c1" })).toEqual({ id: "c1" });
-  });
-});
 
 describe("Cloud writes from local changes", () => {
   it("does nothing when only the signed-in view changes", () => {
@@ -107,7 +100,7 @@ describe("Loading from Cloud", () => {
       return q;
     };
     const client = {
-      rpc: async () => ({ data: [{ id: K, name: "Kamala", username: "k", phone: "9876543210", email: phoneEmail("9876543210"), age: null, city: null, address: "Jayanagar", consent_at: "2026-11-01T00:00:00Z", health: { conditions: ["diabetes"] }, role: "senior", linked_senior_ids: [] }], error: null }),
+      rpc: async (name: string) => name === "catalog_for_me" ? { data: rows["catalog"], error: null } : name !== "visible_people" ? { data: [], error: null } : ({ data: [{ id: K, name: "Kamala", username: "k", phone: "9876543210", email: phoneEmail("9876543210"), age: null, city: null, address: "Jayanagar", consent_at: "2026-11-01T00:00:00Z", health: { conditions: ["diabetes"] }, role: "senior", linked_senior_ids: [] }], error: null }),
       from: query,
     };
     const shared = await loadCloud(client as never);

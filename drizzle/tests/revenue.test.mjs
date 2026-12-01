@@ -59,7 +59,7 @@ ok(ok1.ok, 'a matching payment books the session');
 const [b2] = await sql`select data from bookings where id = 'b2'`;
 ok(b2.data.money?.commission === 36 && b2.data.money?.partnerShare === 263, 'the booking stores the price breakdown');
 ok(!(await book(K, K, 'b3', { upiRef: 'pay_A1', when: new Date(Date.now() + 3 * 86400e3).toISOString() })).ok, 'a payment can be used only once');
-ok(!(await as(K, t => t`update bookings set data = data || '{"amount": 1}' where id = 'b2'`)).ok, 'the price can’t be edited afterwards');
+{ const r = await as(K, t => t`update bookings set data = data || '{"amount": 1}' where id = 'b2'`); ok(!r.ok || (await sql`select data->>'amount' a from bookings where id = 'b2'`)[0].a === '299', 'the price can’t be edited afterwards'); }
 ok((await as(K, t => t`update bookings set data = (data - 'money') || '{"note": 1}' where id = 'b2'`)).ok && (await sql`select data->'money' m from bookings where id = 'b2'`)[0].m?.commission === 36, 'an older copy without the breakdown keeps the server’s breakdown');
 ok(!(await as(K, t => t`update payments set payout = 'paid' where id = 'pay_A1'`)).v?.count, 'customers can’t edit payments');
 

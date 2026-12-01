@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { safeFileUrl } from "@/lib/safeUrl";
 import { CoachPacks } from "@/components/Packs";
 import { MyCertificates } from "@/components/Certificates";
 import { CheckField } from "@/components/CheckField";
@@ -433,7 +434,7 @@ function OrderRow({ b, kind, now, trip, setTrip, me }: { b: Booking; kind: Partn
       <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-bold">{b.title}</p><span className="tag">{STATUS_LABEL[b.status] ?? b.status}</span></div>
       <p className="text-sm text-muted-foreground">{fmtWhen(b.when)} · {job?.name ?? customer?.name ?? "Customer"} · ₹{b.amount}</p>
       {b.items?.length ? <p className="text-sm">{b.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p> : <p className="text-sm">{b.detail}</p>}
-      {b.prescriptionData && <a href={b.prescriptionData} download={b.prescription} className="inline-block text-sm text-primary underline">Download prescription</a>}
+      {safeFileUrl(b.prescriptionData) && <a href={safeFileUrl(b.prescriptionData)} download={b.prescription} className="inline-block text-sm text-primary underline">Download prescription</a>}
       {job && (isVisit || !visitor) && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"><span className="flex items-start gap-1"><MapPin className="mt-0.5 h-4 w-4 text-primary" />{addressLine(job)}</span>
           {job.phone && <a className="font-semibold text-primary" href={`tel:+91${job.phone}`}><Phone className="mr-1 inline h-3.5 w-3.5" />Call</a>}</p>

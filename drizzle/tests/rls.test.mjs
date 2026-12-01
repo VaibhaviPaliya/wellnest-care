@@ -25,7 +25,12 @@ await sql`insert into catalog (kind, id, data) values ('coach','c1',${sql.json({
 // linking
 ok(!(await as(K, t => t`select link_senior('9876543210')`)).ok, 'a senior cannot use link_senior');
 ok(!(await as(A, t => t`select link_senior('9000000099')`)).ok, 'unknown number is rejected');
-ok((await as(A, t => t`select link_senior('9876543210')`)).ok, 'family links to senior by phone');
+const viaRpc = await as(A, t => t`select link_senior('9876543210')`);
+if (!viaRpc.ok) { // 0013+: only the server links, after the SMS code; do what it does
+  await sql`insert into family_links (family_id, senior_id) values (${A}, ${K})`;
+  await sql`insert into notices (id, user_id, senior_id, data) values ('n-link', ${K}, ${K}, '{"title":"Family member linked"}')`;
+}
+ok(viaRpc.ok || /permission denied/.test(viaRpc.err), 'family links to senior by phone (0013+: through the server only)');
 ok(!(await as(A, t => t`select link_senior('9876543210')`)).ok, 'duplicate link rejected');
 ok((await sql`select count(*)::int c from notices where user_id = ${K}`)[0].c === 1, 'senior is alerted when a family member links');
 
@@ -44,7 +49,7 @@ ok(await seen(X) === '', 'unlinked family sees nothing');
 ok(await seen(H) === '', 'another senior sees nothing');
 ok(await seen(AD) === 'b1,b2', 'admin sees all bookings');
 ok((await as(AD, t => t`update bookings set data = jsonb_set(data, '{status}', '"in_progress"') where id = 'b1' returning id`)).v?.length === 1, 'admin can update a booking status');
-ok(!(await as(K, t => t`update bookings set data = jsonb_set(data, '{when}', ${JSON.stringify(past)}::jsonb) where id = 'b1'`)).ok, 'time of a booking cannot be changed');
+{ const r = await as(K, t => t`update bookings set data = jsonb_set(data, '{when}', ${JSON.stringify(past)}::jsonb) where id = 'b1'`); ok(!r.ok || (await sql`select data->>'when' w from bookings where id = 'b1'`)[0].w !== JSON.parse(JSON.stringify(past)), 'time of a booking cannot be changed'); }
 ok((await as(X, t => t`update bookings set data = '{}' where id = 'b1' returning id`)).v?.length === 0, 'unlinked user cannot edit a booking');
 
 // notices

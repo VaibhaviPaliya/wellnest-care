@@ -4,7 +4,9 @@
  *  1. Message Central VerifyNow — sends a 6-digit code on Message Central's pre-approved Indian template
  *     (sender UTOMOB, DLT handled by them) and checks it. Settings: customer ID + password (+ signup email).
  *  2. Twilio Verify — account SID, Verify service SID, and an API key (or auth token).
- *  3. Demo mode — code 123456, only while neither is set up. Once real SMS is on, every number needs a real code
+ *  3. Demo mode — code 123456 — ONLY when explicitly switched on (ALLOW_DEMO_OTP=true, or an app_secrets row
+ *     allow_demo_otp = true) and no SMS provider is set up. Otherwise sign-in fails closed: without SMS, no code works.
+ *     Once real SMS is on, every number needs a real code
  *     (the old shared demo accounts included), so the public demo code can no longer open any account.
  *
  * Settings come from environment secrets (MESSAGECENTRAL_CUSTOMER_ID, MESSAGECENTRAL_PASSWORD,
@@ -27,7 +29,7 @@ async function secretRows(): Promise<Map<string, string>> {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // app_secrets is deliberately absent from the generated (browser) types.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data } = await (supabaseAdmin as any).from("app_secrets").select("name,value").or("name.like.twilio_%,name.like.messagecentral_%");
+    const { data } = await (supabaseAdmin as any).from("app_secrets").select("name,value").or("name.like.twilio_%,name.like.messagecentral_%,name.eq.allow_demo_otp");
     return new Map(((data ?? []) as { name: string; value: string }[]).map((r) => [r.name, String(r.value).trim()]));
   } catch { return new Map(); }
 }
@@ -48,7 +50,44 @@ export async function smsProvider(): Promise<Provider | null> {
     }
   }
   cached = { at: Date.now(), p };
+  demoCached = (env("ALLOW_DEMO_OTP") ?? rows.get("allow_demo_otp") ?? "").toLowerCase() === "true";
   return p;
+}
+let demoCached = false;
+/** Demo code allowed: only when switched on explicitly and no SMS provider exists. */
+export async function demoAllowed(): Promise<boolean> {
+  const p = await smsProvider();
+  return !p && demoCached;
+}
+const NOT_SET_UP = "SMS codes aren't set up yet. Please contact WellNest support.";
+
+/**
+ * Limits SMS requests so nobody can run up the SMS bill or flood a phone: per number 3 in 15 minutes and 10 a day,
+ * per network address 20 an hour. Uses the server-only otp_requests table (migration 0013); skipped before it exists.
+ */
+export async function rateLimit(phone: string, purpose = "sign_in"): Promise<void> {
+  let ip: string | null = null;
+  try {
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const h = getRequest().headers;
+    ip = (h.get("cf-connecting-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "").trim().slice(0, 64) || null;
+  } catch { ip = null; }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let admin: any;
+  try { admin = (await import("@/integrations/supabase/client.server")).supabaseAdmin; } catch { return; }
+  const since = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const count = async (col: "phone" | "ip", value: string, ms: number): Promise<number | null> => {
+    try {
+      const { count: n, error } = await admin.from("otp_requests").select("id", { count: "exact", head: true }).eq(col, value).gte("at", since(ms));
+      return error ? null : (n ?? 0);
+    } catch { return null; }
+  };
+  const recent = await count("phone", phone, 15 * 60_000);
+  if (recent === null) return; // table not there yet
+  if (recent >= 3) throw new Error("Too many codes requested for this number. Please wait 15 minutes and try again.");
+  if (((await count("phone", phone, 86_400_000)) ?? 0) >= 10) throw new Error("Too many codes requested for this number today. Please try again tomorrow.");
+  if (ip && ((await count("ip", ip, 3_600_000)) ?? 0) >= 20) throw new Error("Too many code requests from your network. Please try again in an hour.");
+  try { await admin.from("otp_requests").insert({ phone, ip, purpose }); } catch { /* best effort */ }
 }
 /** Kept for callers that only need to know whether real SMS is on. */
 export const twilioConfig = smsProvider;
@@ -149,10 +188,11 @@ async function twilio(p: Extract<Provider, { kind: "twilio" }>, path: string, fo
 // ---------- public API ----------
 
 /** Sends a code. `ref` must be passed back with the code (Message Central needs its verification ID). */
-export async function startPhoneVerification(phone: string): Promise<SendResult> {
+export async function startPhoneVerification(phone: string, purpose = "sign_in"): Promise<SendResult> {
   if (!isIndianMobile(phone)) throw new Error("Enter a valid 10-digit Indian mobile number.");
   const p = await smsProvider();
-  if (!p) return { mode: "demo", resendAfter: 30 };
+  if (!p) { if (await demoAllowed()) return { mode: "demo", resendAfter: 30 }; throw new Error(NOT_SET_UP); }
+  await rateLimit(phone, purpose);
   if (p.kind === "twilio") {
     await twilio(p, "Verifications", { To: `+91${phone}`, Channel: "sms", Locale: "en" });
     return { mode: "sms", resendAfter: 30 };
@@ -168,7 +208,7 @@ export async function startPhoneVerification(phone: string): Promise<SendResult>
 export async function checkPhoneCode(phone: string, code: string, ref?: string): Promise<boolean> {
   if (!isIndianMobile(phone) || !/^\d{4,10}$/.test(code)) return false;
   const p = await smsProvider();
-  if (!p) return code === DEMO_OTP;
+  if (!p) return (await demoAllowed()) && code === DEMO_OTP;
   if (p.kind === "twilio") return (await twilio(p, "VerificationCheck", { To: `+91${phone}`, Code: code })).status === "approved";
   const id = await readRef(phone, ref);
   if (!id) throw new Error("This code request has expired. Please request a new code.");

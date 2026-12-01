@@ -14,6 +14,7 @@ import { isDetailed, reviewProblem, type ReviewInput } from './reviews';
 import { MAX_PACKS, packProblem, renewalsDue, subscriptionCoach, type Pack } from './packs';
 import { DEFAULT_SETTINGS, activeCarePlan, carePlanReminderDue, type CarePlan, type Settings } from './revenue';
 import { needsDoctorApproval } from './therapy';
+import { linkSeniorWithCode } from './family.functions';
 import { activePlan, missedTwoDays } from './progress';
 import { PARTNER_KEY, applicationProblem, dishProblem, findMyListing, listingFields, type Listing, type PartnerApplication } from './partners';
 import { EXERCISE_SUBSCRIPTION, arrivalWindow, assignDelivery, bookingsStartingSoon, dueReminders, freshCare, hasActiveSubscription, localDate, safeVideoUrl, validNutrition, validReminder, type CareData, type ExercisePlan, type Nutrition, type Reminder } from './care';
@@ -51,7 +52,8 @@ interface Ctx {
   giveConsent: () => void;
   saveHealth: (h: HealthProfile, address?: Address) => void;
   deleteHealthData: () => void;
-  linkSenior: (phone: string) => Promise<string | null>;
+  /** Cloud: needs the code texted to the senior's phone (sendLinkCode). */
+  linkSenior: (phone: string, code?: string, ref?: string) => Promise<string | null>;
   setActiveSenior: (id: string) => void;
   unlinkFamily: (id: string) => void;
   createBooking: (b: Omit<Booking, "id" | "createdAt" | "status" | "seniorId" | "bookedBy" | "upiRef"> & { upiRef?: string }) => Booking;
@@ -403,11 +405,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (me?.role !== "senior") return;
       update((d) => ({ ...d, users: d.users.map((u) => u.id === me.id ? { ...u, health: undefined, consent: undefined } : u), bookings: d.bookings.map((b) => b.seniorId === me.id ? { ...b, prescription: undefined, prescriptionData: undefined } : b), care: { ...d.care, requests: d.care.requests.filter(r => r.seniorId !== me.id), completions: d.care.completions.filter(c => c.seniorId !== me.id), reminders: d.care.reminders.filter(r => r.seniorId !== me.id) } }));
     },
-    linkSenior: async (phone) => {
+    linkSenior: async (phone, code, ref) => {
       if (me?.role !== "family") return "Only family accounts can link a senior.";
       if (cloudUserId) {
-        const { data: sid, error } = await supabase.rpc("link_senior", { _phone: phone });
-        if (error) return cloudMessage(error);
+        let sid: string;
+        try { sid = (await linkSeniorWithCode({ data: { phone, code: code ?? "", ref } })).seniorId; } catch (e) { return e instanceof Error ? e.message : "Couldn't link the accounts."; }
         try { applyShared(cloudUserId, await loadCloud(supabase)); } catch (e) { return cloudMessage(e); }
         setDb((d) => ({ ...d, activeSeniorId: sid }));
         return null;

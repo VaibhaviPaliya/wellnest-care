@@ -41,7 +41,7 @@ ok(!(await as(T, t => t`select submit_partner('coach', ${t.json({ ...app, price:
 ok((await as(K, t => t`select id from catalog where kind = 'therapist'`)).v.length === 0, 'customers cannot see an unapproved therapist');
 ok((await as(T, t => t`select id from catalog where kind = 'therapist'`)).v.length === 1, 'the therapist sees their own listing');
 await sql`update catalog set data = data || '{"verified": true, "status": "approved"}' where id = ${tid}`;
-ok((await as(K, t => t`select id from catalog where kind = 'therapist'`)).v.length === 1, 'customers see an approved therapist');
+{ const f = await as(K, t => t`select id from catalog_for_me() where kind = 'therapist'`); ok((f.ok ? f : await as(K, t => t`select id from catalog where kind = 'therapist'`)).v.length === 1, 'customers see an approved therapist'); }
 await as(T, t => t`select submit_partner('therapist', ${t.json({ ...app, bio: 'Edited' })})`);
 const [after] = await sql`select data from catalog where id = ${tid}`;
 ok(after.data.verified === false && after.data.bio === 'Edited', 'editing sends the listing back for review');

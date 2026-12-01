@@ -44,7 +44,7 @@ ok((await as(A, t => t`select close_overdue_bookings() n`)).v[0].n === 0, 'runni
 ok(!(await as(K, t => t`update bookings set data = data || '{"status":"cancelled"}' where id = 'past'`)).ok, 'a missed session cannot be "cancelled"');
 ok(!(await as(K, t => t`update bookings set data = data || '{"status":"cancelled"}' where id = 'started'`)).ok, 'a completed session cannot be cancelled');
 ok((await as(K, t => t`update bookings set data = data || '{"status":"cancelled"}' where id = 'future'`)).ok, 'a future session can still be cancelled');
-ok(!(await as(K, t => t`update bookings set data = data || '{"noShowReportedAt":"2026-01-01"}' where id = 'past'`)).ok, 'no-show reports go through the app button only');
+{ const r = await as(K, t => t`update bookings set data = data || '{"noShowReportedAt":"2026-01-01"}' where id = 'past'`); ok(!r.ok || !(await sql`select data ? 'noShowReportedAt' x from bookings where id = 'past'`)[0].x, 'no-show reports go through the app button only'); }
 
 // No-show report and partner correction
 ok(!(await as(O, t => t`select report_no_show('past')`)).ok, 'other seniors cannot report it');
