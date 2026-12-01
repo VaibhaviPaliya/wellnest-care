@@ -1570,4 +1570,9 @@ export const HI_EXTRA: Record<string, string> = {
   "Too many code requests from your network. Please try again in an hour.": "आपके नेटवर्क से बहुत ज़्यादा कोड माँगे गए। कृपया एक घंटे बाद फिर प्रयास करें।",
   "Code sent by SMS to +91 {phone}. Ask them to read it out to you.": "कोड SMS से +91 {phone} पर भेजा गया। उनसे कोड बताने को कहें।",
   "Demo mode — use code {code}.": "डेमो मोड — कोड {code} इस्तेमाल करें।",
+  "This code was already used. Please request a new one.": "यह कोड पहले ही इस्तेमाल हो चुका है। कृपया नया कोड माँगें।",
+  "That code has expired. Please request a new one.": "इस कोड की समय-सीमा खत्म हो गई है। कृपया नया कोड माँगें।",
+  "Too many attempts. Please request a new code.": "बहुत ज़्यादा प्रयास हो गए। कृपया नया कोड माँगें।",
+  "This code request has expired. Please request a new code.": "यह कोड अनुरोध खत्म हो गया है। कृपया नया कोड माँगें।",
+  "SMS codes need the latest Cloud update (run the 0014 SQL).": "SMS कोड के लिए नया Cloud अपडेट चाहिए (0014 SQL चलाएँ)।",
 };

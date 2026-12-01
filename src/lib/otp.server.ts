@@ -1,6 +1,8 @@
 /**
  * Mobile OTP by SMS (server only). Providers, in order of preference:
  *
+ *  0. Fast2SMS (OTP route) — WellNest makes the 6-digit code, keeps only a keyed hash of it in the server-only
+ *     otp_codes table (migration 0014), and Fast2SMS delivers "Your OTP: 123456". Setting: fast2sms_api_key.
  *  1. Message Central VerifyNow — sends a 6-digit code on Message Central's pre-approved Indian template
  *     (sender UTOMOB, DLT handled by them) and checks it. Settings: customer ID + password (+ signup email).
  *  2. Twilio Verify — account SID, Verify service SID, and an API key (or auth token).
@@ -16,6 +18,7 @@
 import { DEMO_OTP } from "./seed";
 
 type Provider =
+  | { kind: "fast2sms"; apiKey: string }
   | { kind: "messagecentral"; customerId: string; password: string; email?: string }
   | { kind: "twilio"; accountSid: string; serviceSid: string; user: string; pass: string };
 
@@ -29,7 +32,7 @@ async function secretRows(): Promise<Map<string, string>> {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // app_secrets is deliberately absent from the generated (browser) types.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data } = await (supabaseAdmin as any).from("app_secrets").select("name,value").or("name.like.twilio_%,name.like.messagecentral_%,name.eq.allow_demo_otp");
+    const { data } = await (supabaseAdmin as any).from("app_secrets").select("name,value").or("name.like.twilio_%,name.like.messagecentral_%,name.like.fast2sms_%,name.eq.allow_demo_otp");
     return new Map(((data ?? []) as { name: string; value: string }[]).map((r) => [r.name, String(r.value).trim()]));
   } catch { return new Map(); }
 }
@@ -39,8 +42,10 @@ export async function smsProvider(): Promise<Provider | null> {
   const rows = await secretRows();
   const get = (envKey: string, row: string) => env(envKey) || rows.get(row) || undefined;
   let p: Provider | null = null;
+  const f2s = get("FAST2SMS_API_KEY", "fast2sms_api_key");
+  if (f2s) p = { kind: "fast2sms", apiKey: f2s };
   const mcId = get("MESSAGECENTRAL_CUSTOMER_ID", "messagecentral_customer_id"), mcPass = get("MESSAGECENTRAL_PASSWORD", "messagecentral_password");
-  if (mcId && mcPass) p = { kind: "messagecentral", customerId: mcId, password: mcPass, email: get("MESSAGECENTRAL_EMAIL", "messagecentral_email") };
+  if (!p && mcId && mcPass) p = { kind: "messagecentral", customerId: mcId, password: mcPass, email: get("MESSAGECENTRAL_EMAIL", "messagecentral_email") };
   if (!p) {
     const accountSid = get("TWILIO_ACCOUNT_SID", "twilio_account_sid"), serviceSid = get("TWILIO_VERIFY_SERVICE_SID", "twilio_verify_service_sid");
     const keySid = get("TWILIO_API_KEY_SID", "twilio_api_key_sid"), keySecret = get("TWILIO_API_KEY_SECRET", "twilio_api_key_secret"), token = get("TWILIO_AUTH_TOKEN", "twilio_auth_token");
@@ -118,6 +123,56 @@ export async function readRef(phone: string, ref: string | undefined): Promise<s
   return diff === 0 ? m[1] : null;
 }
 
+// ---------- Fast2SMS (OTP route) ----------
+
+const F2S_TTL_MS = 10 * 60_000;
+const F2S_MAX_TRIES = 5;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function codesTable(): Promise<any> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  // otp_codes is server-only and deliberately absent from the browser types.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (supabaseAdmin as any).from("otp_codes");
+}
+const codeHash = (phone: string, id: string, code: string) => sign(`code|${phone}|${id}|${code}`);
+const newCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+
+async function f2sSend(p: Extract<Provider, { kind: "fast2sms" }>, phone: string): Promise<SendResult> {
+  const id = crypto.randomUUID();
+  const code = newCode();
+  const { error } = await (await codesTable()).insert({ id, phone, code_hash: await codeHash(phone, id, code), expires_at: new Date(Date.now() + F2S_TTL_MS).toISOString() });
+  if (error) throw new Error("SMS codes need the latest Cloud update (run the 0014 SQL).");
+  const res = await fetch("https://www.fast2sms.com/dev/bulkV2", {
+    method: "POST",
+    headers: { authorization: p.apiKey, "Content-Type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ route: "otp", variables_values: code, numbers: phone, flash: "0" }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const body = (await res.json().catch(() => ({}))) as { return?: boolean; message?: string | string[]; status_code?: number };
+  if (!res.ok || body.return !== true) {
+    const why = Array.isArray(body.message) ? body.message.join(" ") : body.message;
+    throw new Error(`Couldn't send the SMS right now${why ? ` (Fast2SMS: ${String(why).slice(0, 160)})` : ""}. Please try again later.`);
+  }
+  return { mode: "sms", ref: await makeRef(phone, id, F2S_TTL_MS), resendAfter: 30 };
+}
+
+async function f2sCheck(phone: string, code: string, ref?: string): Promise<boolean> {
+  const id = await readRef(phone, ref);
+  if (!id) throw new Error("This code request has expired. Please request a new code.");
+  const table = await codesTable();
+  const { data: row } = await table.select("*").eq("id", id).maybeSingle();
+  if (!row || row.phone !== phone) throw new Error("This code request has expired. Please request a new code.");
+  if (row.used_at) throw new Error("This code was already used. Please request a new one.");
+  if (new Date(row.expires_at).getTime() < Date.now()) throw new Error("That code has expired. Please request a new one.");
+  if (row.attempts >= F2S_MAX_TRIES) throw new Error("Too many attempts. Please request a new code.");
+  const expected = await codeHash(phone, id, code);
+  let diff = expected.length ^ String(row.code_hash).length;
+  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ String(row.code_hash).charCodeAt(i);
+  if (diff !== 0) { await (await codesTable()).update({ attempts: row.attempts + 1 }).eq("id", id); return false; }
+  await (await codesTable()).update({ used_at: new Date().toISOString() }).eq("id", id);
+  return true;
+}
+
 // ---------- Message Central VerifyNow ----------
 
 const MC = "https://cpaas.messagecentral.com";
@@ -193,6 +248,7 @@ export async function startPhoneVerification(phone: string, purpose = "sign_in")
   const p = await smsProvider();
   if (!p) { if (await demoAllowed()) return { mode: "demo", resendAfter: 30 }; throw new Error(NOT_SET_UP); }
   await rateLimit(phone, purpose);
+  if (p.kind === "fast2sms") return await f2sSend(p, phone);
   if (p.kind === "twilio") {
     await twilio(p, "Verifications", { To: `+91${phone}`, Channel: "sms", Locale: "en" });
     return { mode: "sms", resendAfter: 30 };
@@ -209,6 +265,7 @@ export async function checkPhoneCode(phone: string, code: string, ref?: string):
   if (!isIndianMobile(phone) || !/^\d{4,10}$/.test(code)) return false;
   const p = await smsProvider();
   if (!p) return (await demoAllowed()) && code === DEMO_OTP;
+  if (p.kind === "fast2sms") return await f2sCheck(phone, code, ref);
   if (p.kind === "twilio") return (await twilio(p, "VerificationCheck", { To: `+91${phone}`, Code: code })).status === "approved";
   const id = await readRef(phone, ref);
   if (!id) throw new Error("This code request has expired. Please request a new code.");
