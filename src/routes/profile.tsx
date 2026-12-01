@@ -83,7 +83,7 @@ function DeleteAccount({ me }: { me: User }) {
   const [step, setStep] = useState<"idle" | "code">("idle");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<{ via: "sms" | "demo" | "email"; to: string; ref?: string } | null>(null);
+  const [sent, setSent] = useState<{ via: "sms" | "email"; to: string; ref?: string } | null>(null);
   const timer = useCountdown();
   const start = async () => {
     setBusy(true);

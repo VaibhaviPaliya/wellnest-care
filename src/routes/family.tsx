@@ -29,7 +29,7 @@ function Family() {
   const { db, me, senior, linkSenior, setActiveSenior, saveHealth, cloud } = useStore();
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
-  const [sent, setSent] = useState<{ mode: "sms" | "demo"; ref?: string } | null>(null);
+  const [sent, setSent] = useState<{ mode: "sms"; ref?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const timer = useCountdown();
   const [editing, setEditing] = useState(false);

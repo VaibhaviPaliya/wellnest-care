@@ -22,7 +22,7 @@ describe("SMS codes via Fast2SMS", () => {
   let reply: { status: number; body: unknown } = { status: 200, body: { return: true, request_id: "r1", message: ["SMS sent successfully."] } };
   beforeEach(() => {
     sent = []; codes = {}; secrets.length = 0; secrets.push({ name: "fast2sms_api_key", value: "KEY123" });
-    for (const k of ["FAST2SMS_API_KEY", "ALLOW_DEMO_OTP", "MESSAGECENTRAL_CUSTOMER_ID", "MESSAGECENTRAL_PASSWORD"]) delete process.env[k];
+    for (const k of ["FAST2SMS_API_KEY", "MESSAGECENTRAL_CUSTOMER_ID", "MESSAGECENTRAL_PASSWORD"]) delete process.env[k];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
       sent.push({ url, body: JSON.parse(String(init.body)), auth: new Headers(init.headers).get("authorization") });
       return new Response(JSON.stringify(reply.body), { status: reply.status });
@@ -36,8 +36,8 @@ describe("SMS codes via Fast2SMS", () => {
     expect(r.mode).toBe("sms");
     expect(sent[0].url).toBe("https://www.fast2sms.com/dev/bulkV2");
     expect(sent[0].auth).toBe("KEY123");
-    expect(sent[0].body).toMatchObject({ route: "otp", numbers: "9876500002" });
-    const code = sent[0].body["variables_values"];
+    expect(sent[0].body).toMatchObject({ route: "q", numbers: "9876500002" });
+    const code = /\b(\d{6})\b/.exec(sent[0].body["message"])![1];
     expect(code).toMatch(/^\d{6}$/);
     expect(JSON.stringify(codes)).not.toContain(code); // only a hash is kept
     expect(await otp.checkPhoneCode("9876500002", code, r.ref)).toBe(true);
@@ -47,11 +47,27 @@ describe("SMS codes via Fast2SMS", () => {
   it("refuses wrong codes, other numbers and stops after 5 tries", async () => {
     const otp = await load();
     const r = await otp.startPhoneVerification("9876500002");
-    const code = sent[0].body["variables_values"];
+    const code = /\b(\d{6})\b/.exec(sent[0].body["message"])![1];
     const wrong = code === "111111" ? "222222" : "111111";
     await expect(otp.checkPhoneCode("9876500003", code, r.ref)).rejects.toThrow(/expired/); // ref is bound to the number
     for (let i = 0; i < 5; i++) expect(await otp.checkPhoneCode("9876500002", wrong, r.ref)).toBe(false);
     await expect(otp.checkPhoneCode("9876500002", code, r.ref)).rejects.toThrow(/Too many attempts/);
+  });
+
+  it("uses Smart OTP when an OTP ID is set: Fast2SMS makes and checks the code", async () => {
+    secrets.push({ name: "fast2sms_otp_id", value: "OTP42" });
+    const otp = await load();
+    const r = await otp.startPhoneVerification("9876500002");
+    expect(sent[0].url).toBe("https://www.fast2sms.com/dev/otp/send");
+    expect(sent[0].body).toMatchObject({ mobile: "9876500002", otp_id: "OTP42" });
+    reply = { status: 200, body: { return: true, status_code: 200, message: "OTP verified successfully" } };
+    expect(await otp.checkPhoneCode("9876500002", "482913", r.ref)).toBe(true);
+    expect(sent[1].url).toBe("https://www.fast2sms.com/dev/otp/verify");
+    reply = { status: 400, body: { return: false, status_code: 400, message: "Invalid OTP" } };
+    expect(await otp.checkPhoneCode("9876500002", "000000", r.ref)).toBe(false);
+    reply = { status: 400, body: { return: false, status_code: 400, message: "Maximum verification attempts reached." } };
+    await expect(otp.checkPhoneCode("9876500002", "000000", r.ref)).rejects.toThrow(/Too many attempts/);
+    reply = { status: 200, body: { return: true, request_id: "r1", message: ["SMS sent successfully."] } };
   });
 
   it("explains Fast2SMS errors (e.g. KYC or balance)", async () => {

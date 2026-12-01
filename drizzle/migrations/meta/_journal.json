@@ -113,6 +113,13 @@
       "when": 1796688000000,
       "tag": "0014_otp_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796774400000,
+      "tag": "0015_security_round2",
+      "breakpoints": true
     }
   ]
 }
