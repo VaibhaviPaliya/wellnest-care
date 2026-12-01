@@ -22,6 +22,10 @@ type Completion = CareData["completions"][number];
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const json = (x: unknown) => x as Json;
+export const requiredCatalogJson = (x: unknown): NonNullable<Json> => {
+  if (x === null || x === undefined) throw new Error("Catalogue entries must include data.");
+  return x as NonNullable<Json>;
+};
 export const completionId = (c: Completion) => `done:${c.seniorId}:${c.planId}:${c.date}:${c.day}`;
 export const alertId = (bookingId: string) => `alert:${bookingId}`;
 
@@ -120,7 +124,7 @@ export type Op =
   | { t: "profile"; values: Database["public"]["Tables"]["profiles"]["Update"] }
   | { t: "seniorProfile"; senior: string; health: HealthProfile | null; address: string | null; pincode: string | null; city: string | null; state: string | null; homeLat: number | null; homeLng: number | null }
   | { t: "unlink"; family: string; senior: string }
-  | { t: "catalog"; rows: { kind: string; id: string; ord: number; data: Json }[] }
+  | { t: "catalog"; rows: { kind: string; id: string; ord: number; data: NonNullable<Json> }[] }
   | { t: "insert"; table: "bookings" | "notices" | "care_items"; rows: Record<string, unknown>[] }
   | { t: "update"; table: "bookings" | "notices" | "care_items"; id: string; values: Record<string, unknown> }
   | { t: "delete"; table: "care_items" | "notices"; ids: string[] };
@@ -170,14 +174,14 @@ export function planWrites(prev: DB, next: DB, meId: string): Op[] {
     for (const s of old.linkedSeniorIds) if (!u.linkedSeniorIds.includes(s)) ops.push({ t: "unlink", family: u.id, senior: s });
   }
   // Partner catalogue and exercise plans (admin only; RLS refuses anyone else)
-  const cat: { kind: string; id: string; ord: number; data: Json }[] = [];
+  const cat: { kind: string; id: string; ord: number; data: NonNullable<Json> }[] = [];
   for (const key of Object.keys(CATALOG) as CatalogKey[]) {
     const list = next[key] as { id: string }[];
     const c = changes(prev[key] as { id: string }[], list, (x) => x.id);
-    for (const x of [...c.added, ...c.changed]) cat.push({ kind: CATALOG[key], id: x.id, ord: list.indexOf(x), data: json(key === "delivery" ? publicRider(x as DeliveryPartner) : x) });
+    for (const x of [...c.added, ...c.changed]) cat.push({ kind: CATALOG[key], id: x.id, ord: list.indexOf(x), data: requiredCatalogJson(key === "delivery" ? publicRider(x as DeliveryPartner) : x) });
   }
   const plans = changes(prev.care.plans, next.care.plans, (x) => x.id);
-  for (const x of [...plans.added, ...plans.changed]) cat.push({ kind: "plan", id: x.id, ord: next.care.plans.indexOf(x), data: json(x) });
+  for (const x of [...plans.added, ...plans.changed]) cat.push({ kind: "plan", id: x.id, ord: next.care.plans.indexOf(x), data: requiredCatalogJson(x) });
   if (cat.length) ops.push({ t: "catalog", rows: cat });
   // Bookings: insert new, update changed (status, review, delivery partner)
   const b = changes(prev.bookings, next.bookings, (x) => x.id);
@@ -220,7 +224,7 @@ export async function runOp(client: Client, op: Op): Promise<void> {
       return;
     }
     case "unlink": fail((await client.from("family_links").delete().eq("family_id", op.family).eq("senior_id", op.senior)).error); return;
-    case "catalog": fail((await client.from("catalog").upsert(op.rows as Database["public"]["Tables"]["catalog"]["Insert"][], { onConflict: "kind,id" })).error); return;
+    case "catalog": fail((await client.from("catalog").upsert(op.rows, { onConflict: "kind,id" })).error); return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     case "insert": fail((await client.from(op.table).insert(op.rows as any)).error); return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

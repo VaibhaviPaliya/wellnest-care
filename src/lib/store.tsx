@@ -32,6 +32,27 @@ export interface DB {
   updatedAt: number;
 }
 const KEY = "wellnest-db-v1";
+
+/** Set just before leaving for Google sign-in; read once when the app loads again. */
+export const RETURNING_FROM_SIGN_IN = "wellnest-signin-return";
+// Captured when the app first loads, before Supabase tidies the address bar.
+const loadedFromAuthLink = typeof window !== "undefined" &&
+  (/(access_token|refresh_token|token_hash)=/.test(window.location.hash) || /[?&](code|token_hash)=/.test(window.location.search));
+let returnChecked = false;
+// Set when a code is checked on this page (not kept across reloads), so the details form can follow it.
+let signedInHere = false;
+/** Call right before verifying a sign-in code on the page. */
+export const markSignInStarted = () => { signedInHere = true; };
+/** Tests only: forget the markers, as after a page reload. */
+export const resetSignInMarkers = () => { signedInHere = false; returnChecked = false; };
+/** True once, on the first page load after Google sign-in or an email sign-in link. */
+function cameBackFromSignIn(): boolean {
+  if (returnChecked) return false;
+  returnChecked = true;
+  let marked = false;
+  try { const at = Number(sessionStorage.getItem(RETURNING_FROM_SIGN_IN)); marked = !!at && Date.now() - at < 10 * 60_000; sessionStorage.removeItem(RETURNING_FROM_SIGN_IN); } catch { /* storage blocked */ }
+  return marked || loadedFromAuthLink;
+}
 const fresh = (): DB => ({
   users: seedUsers, coaches: seedCoaches, kitchens: seedKitchens, dishes: seedDishes, pharmacies: seedPharmacies, therapists: seedTherapists,
   bookings: seedBookings, notices: seedNotices, currentUserId: null, activeSeniorId: null,
@@ -164,13 +185,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (failed || reloadAgain.current) { reloadAgain.current = false; void reload(); }
   }, [reload]);
 
-  const adoptCloudUser = useCallback(async (id: string, email: string, name?: string) => {
+  // An unfinished sign-up (code checked, details not saved) only continues on the same page. Reloading or coming
+  // back later starts again from the sign-in page — except straight after returning from Google or an email link.
+  const adoptCloudUser = useCallback(async (id: string, email: string, name?: string, resume = true) => {
     const [{ data: prof }, { data: roles }] = await Promise.all([
       supabase.from("profiles").select("id,username").eq("id", id).maybeSingle(),
       supabase.from("user_roles").select("role").eq("user_id", id),
     ]);
     const role = roles?.find((r) => r.role === "admin")?.role ?? roles?.[0]?.role;
-    if (!role || !prof?.username) { setPendingCloud({ id, email, name }); return; }
+    if (!role || !prof?.username) {
+      if (!resume) { setPendingCloud(null); await supabase.auth.signOut(); return; }
+      setPendingCloud({ id, email, name }); return;
+    }
     setPendingCloud(null);
     try {
       const shared = await loadCloud(supabase);
@@ -190,7 +216,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const u = session.user;
         // Google accounts bring their name; it pre-fills the registration form.
         const name = typeof u.user_metadata?.["full_name"] === "string" ? u.user_metadata["full_name"] : typeof u.user_metadata?.["name"] === "string" ? u.user_metadata["name"] : undefined;
-        setTimeout(() => { void adoptCloudUser(u.id, u.email ?? "", name); }, 0);
+        // An unfinished sign-up continues only if the code was checked on this page, or right after Google / an email link.
+        // (Supabase can also report SIGNED_IN when a saved session is restored, so the event alone isn't enough.)
+        const resume = signedInHere || cameBackFromSignIn();
+        setTimeout(() => { void adoptCloudUser(u.id, u.email ?? "", name, resume); }, 0);
       }
     });
     return () => sub.subscription.unsubscribe();
@@ -237,6 +266,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     phoneSignIn: async (phone, code, ref) => {
       try {
         const { tokenHash } = await demoPhoneSignIn({ data: { phone, code, ref } });
+        markSignInStarted();
         const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
         return error ? "Could not sign you in. Please try again." : null;
       } catch (e) { return cloudMessage(e); }

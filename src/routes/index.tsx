@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { BadgeCheck, Bike, HeartHandshake, Store, Users } from "lucide-react";
 import { Logo } from "@/components/Shell";
-import { useStore } from "@/lib/store";
+import { useStore, markSignInStarted } from "@/lib/store";
 import { supabase } from "@/integrations/supabase/client";
 import { DEMO_OTP, type HealthProfile, type Role } from "@/lib/seed";
 import { isPhoneEmail } from "@/lib/cloud";
@@ -89,6 +89,7 @@ function Login() {
   const verify = async () => {
     if (method === "email") {
       setBusy(true);
+      markSignInStarted();
       const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: otp, type: "email" });
       setBusy(false);
       if (error) toast.error("That code is not correct or has expired.");

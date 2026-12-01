@@ -10,6 +10,8 @@ import { supabase } from "@/integrations/supabase/client";
  */
 export async function continueWithGoogle(): Promise<string | null> {
   try {
+    // Lets the app finish the sign-up after coming back from Google (otherwise an unfinished sign-up restarts on reload).
+    try { sessionStorage.setItem("wellnest-signin-return", String(Date.now())); } catch { /* storage blocked */ }
     const result = await createLovableAuth().signInWithOAuth("google", { redirect_uri: window.location.origin });
     if (result.redirected) return null;
     if (result.error) return /popup was blocked/i.test(result.error.message)

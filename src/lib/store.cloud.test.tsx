@@ -42,7 +42,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 vi.mock("./cloud.functions", () => ({ demoPhoneSignIn: async () => ({ tokenHash: "t", isNew: false }) }));
 
-const { StoreProvider, useStore } = await import("./store");
+const { StoreProvider, useStore, resetSignInMarkers, RETURNING_FROM_SIGN_IN } = await import("./store");
 
 beforeEach(() => { localStorage.clear(); writes.length = 0; });
 afterEach(cleanup);
@@ -90,8 +90,33 @@ describe("Cloud mode", () => {
     await expect(hook.result.current.phoneSignIn("9876543210", "123456")).resolves.toBeNull();
   });
 
+  it("starts again at sign-in when an unfinished sign-up is reloaded", async () => {
+    const roles = tables["user_roles"]; tables["user_roles"] = [];
+    resetSignInMarkers(); // a fresh page load
+    const hook = renderHook(() => useStore(), { wrapper: StoreProvider });
+    await waitFor(() => expect(hook.result.current.ready).toBe(true));
+    const seen: string[] = [];
+    const real = authCb!; authCb = (e, s) => { seen.push(e); real(e, s); };
+    act(() => authCb?.("INITIAL_SESSION", { user: { id: "half-done", email: "9000000001@phone.wellnest.app" } }));
+    await waitFor(() => expect(seen).toContain("SIGNED_OUT"));
+    expect(hook.result.current.pendingCloud).toBeNull();
+    tables["user_roles"] = roles;
+  });
+
+  it("continues the sign-up straight after coming back from Google", async () => {
+    const roles = tables["user_roles"]; tables["user_roles"] = [];
+    resetSignInMarkers();
+    sessionStorage.setItem(RETURNING_FROM_SIGN_IN, String(Date.now()));
+    const hook = renderHook(() => useStore(), { wrapper: StoreProvider });
+    await waitFor(() => expect(hook.result.current.ready).toBe(true));
+    act(() => authCb?.("INITIAL_SESSION", { user: { id: "g-user2", email: "ravi@gmail.com", user_metadata: { name: "Ravi" } } }));
+    await waitFor(() => expect(hook.result.current.pendingCloud).toEqual({ id: "g-user2", email: "ravi@gmail.com", name: "Ravi" }));
+    tables["user_roles"] = roles;
+  });
+
   it("sends a new Google user to registration with their name filled in", async () => {
     const roles = tables["user_roles"]; tables["user_roles"] = [];
+    resetSignInMarkers(); sessionStorage.setItem(RETURNING_FROM_SIGN_IN, String(Date.now())); // back from Google
     const hook = renderHook(() => useStore(), { wrapper: StoreProvider });
     await waitFor(() => expect(hook.result.current.ready).toBe(true));
     act(() => authCb?.("SIGNED_IN", { user: { id: "g-user", email: "asha@gmail.com", user_metadata: { full_name: "Asha Rao" } } }));
