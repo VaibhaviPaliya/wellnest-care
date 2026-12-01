@@ -48,7 +48,7 @@ function Login() {
   const [age, setAge] = useState("");
   const [city, setCity] = useState("");
   const [role, setRole] = useState<Role>("senior");
-  const [smsMode, setSmsMode] = useState<"sms">("sms");
+  const [smsMode, setSmsMode] = useState<"sms" | "demo">("sms");
   const [otpRef, setOtpRef] = useState<string | undefined>(); // provider's verification reference, signed by the server
   const [verifiedPhone, setVerifiedPhone] = useState(""); // email / Google sign-ups verify a mobile on the details step
   const resend = useCountdown();

@@ -15,7 +15,7 @@
  * MESSAGECENTRAL_EMAIL / TWILIO_*) or from the locked app_secrets table (rows messagecentral_* / twilio_*),
  * which only the server can read. Codes are never stored by WellNest; the provider checks them and limits attempts.
  */
-import { DEMO_OTP } from "./seed";
+const DEMO_OTP = "123456";
 
 type Provider =
   | { kind: "fast2sms"; apiKey: string }
