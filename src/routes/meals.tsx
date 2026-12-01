@@ -7,6 +7,7 @@ import { BadgeCheck, Minus, Plus, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { PageTitle, Shell, UpiCheckout } from "@/components/Shell";
 import { useStore } from "@/lib/store";
+import { CarePlanCard } from "@/components/CarePlan";
 import { PartnerAvatar } from '@/components/PartnerAvatar';
 import { isSuitable, whyItSuits } from "@/lib/rules";
 import { CONDITION_LABEL, DIET_LABEL, TAG_LABEL } from "@/lib/seed";
@@ -47,7 +48,8 @@ function Meals() {
     const d = db.dishes.find((x) => x.id === id);
     return d && isSuitable(d, h) && kitchens.some((k) => k.id === d.kitchenId) ? [{ d, qty }] : [];
   });
-  const total = items.reduce((s, i) => s + i.d.price * i.qty, 0) + (items.length ? 30 : 0);
+  const fee = db.settings.deliveryFeeMeal;
+  const total = items.reduce((s, i) => s + i.d.price * i.qty, 0) + (items.length ? fee : 0);
   const kitchenIds = [...new Set(items.map((i) => i.d.kitchenId))];
   const add = (id: string, n: number) => {
     const d = db.dishes.find((x) => x.id === id);
@@ -60,6 +62,7 @@ function Meals() {
   return (
     <>
       <PageTitle title="Health-Suitable Meals" sub={`Showing only dishes that suit ${senior.name.split(" ")[0]}: ${[...h.conditions.map((c) => CONDITION_LABEL[c]), DIET_LABEL[h.diet]].join(" · ")}`} />
+      <CarePlanCard compact />
       <ServiceArea what="kitchens" />
       <MealExtras />
       <div className="mb-4 flex flex-wrap gap-3"><label className="font-bold">Meal source<select className="field" value={source} onChange={e => { setSource(e.target.value as typeof source); setKitchen('all'); }}><option value="all">All sources</option><option value="dabba">Local dabba kitchens</option><option value="restaurant">Restaurants</option></select></label><label className="font-bold">Order by<select className="field" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="default">Kitchen menu</option><option value="calories" disabled={!target}>Closest to one-third daily estimate</option></select></label></div>
@@ -103,7 +106,7 @@ function Meals() {
               <p className="mt-1 text-muted-foreground">{kName(kitchenIds[0])}</p>
               <p className="mt-2 font-bold">{items.every(i => i.d.nutrition) ? `${items.reduce((n,i) => n + (i.d.nutrition?.calories ?? 0) * i.qty, 0)} kcal · ${items.reduce((n,i) => n + (i.d.nutrition?.carbs ?? 0) * i.qty, 0)} g carbs · ${items.reduce((n,i) => n + (i.d.nutrition?.protein ?? 0) * i.qty, 0)} g protein` : 'Nutrition total unavailable: some servings have no data'}</p>
               <ul className="mt-3 space-y-2">{items.map((i) => <li key={i.d.id} className="flex justify-between gap-2"><span>{i.qty} × {i.d.name}</span><span className="font-bold">₹{i.d.price * i.qty}</span></li>)}</ul>
-              <p className="mt-2 flex justify-between text-muted-foreground"><span>Delivery</span><span>₹30</span></p>
+              <p className="mt-2 flex justify-between text-muted-foreground"><span>Delivery</span><span>₹{fee}</span></p>
               <p className="mt-2 flex justify-between border-t pt-2 text-base font-semibold"><span>Total</span><span>₹{total}</span></p>
               <p className="mb-2 mt-4 font-bold">Deliver at</p>
               <p className="mb-2 text-muted-foreground">{(() => { const d = new Date(); const [hour, minute] = slot.split(":").map(Number); d.setHours(hour, minute, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); return d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" }); })()}</p>
@@ -115,12 +118,13 @@ function Meals() {
       </div>
 
       <UpiCheckout open={pay} amount={total} title={`Meal from ${kName(kitchenIds[0] ?? "")}`}
+        spec={senior && kitchenIds[0] ? { kind: "booking", seniorId: senior.id, draft: { type: "meal", partnerId: kitchenIds[0], items: items.map((i) => ({ dishId: i.d.id, qty: i.qty })), title: `Meal from ${kName(kitchenIds[0])}` } } : undefined}
         onClose={() => setPay(false)}
         onDone={() => { setPay(false); setCart({}); nav({ to: "/activity" }); }}
         onPaid={(paymentRef) => {
           if (!items.length) throw new Error("Your cart is empty. Please choose a suitable dish.");
           const w = new Date(); const [hh, mm] = slot.split(":").map(Number); w.setHours(hh, mm, 0, 0); if (w < new Date()) w.setDate(w.getDate() + 1);
-          createBooking({ type: "meal", title: `${slot === "08:30" ? "Breakfast" : slot === "13:00" ? "Lunch" : "Dinner"} from ${kName(kitchenIds[0]).split(" ")[0]}`, partnerId: kitchenIds[0], partnerName: kName(kitchenIds[0]), amount: total, when: w.toISOString(), detail: `${items.length} item(s)`, items: items.map((i) => ({ name: i.d.name, qty: i.qty, price: i.d.price })), upiRef: paymentRef });
+          createBooking({ type: "meal", title: `${slot === "08:30" ? "Breakfast" : slot === "13:00" ? "Lunch" : "Dinner"} from ${kName(kitchenIds[0]).split(" ")[0]}`, partnerId: kitchenIds[0], partnerName: kName(kitchenIds[0]), amount: total, when: w.toISOString(), detail: `${items.length} item(s)`, items: items.map((i) => ({ dishId: i.d.id, name: i.d.name, qty: i.qty, price: i.d.price })), upiRef: paymentRef });
           toast.success("Order placed! Family members have been alerted.");
         }} />
     </>

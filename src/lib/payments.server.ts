@@ -14,11 +14,15 @@ export async function getRazorpaySecret(): Promise<string | null> {
   return String(data.value);
 }
 
-export async function createRazorpayOrder(secret: string, paise: number, receipt: string, purpose: string): Promise<string> {
+/** A Razorpay Route transfer: part of the payment sent straight to a partner's linked account. */
+export type RouteTransfer = { account: string; amount: number; currency: "INR"; notes?: Record<string, string> };
+
+export async function createRazorpayOrder(secret: string, paise: number, receipt: string, purpose: string, transfers?: RouteTransfer[]): Promise<string> {
   const res = await fetch("https://api.razorpay.com/v1/orders", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Basic " + btoa(`${RAZORPAY_KEY_ID}:${secret}`) },
-    body: JSON.stringify({ amount: paise, currency: "INR", receipt, notes: { purpose: purpose.slice(0, 250) } }),
+    body: JSON.stringify({ amount: paise, currency: "INR", receipt, notes: { purpose: purpose.slice(0, 250) }, ...(transfers?.length ? { transfers } : {}) }),
+    signal: AbortSignal.timeout(15_000),
   });
   const body = (await res.json().catch(() => ({}))) as { id?: string; error?: { description?: string } };
   if (!res.ok || !body.id) throw new Error(body.error?.description ?? "Razorpay could not create the order.");

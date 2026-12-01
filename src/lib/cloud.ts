@@ -6,13 +6,14 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import type { DB } from "./store";
 import type { Booking, Coach, DeliveryPartner, Dish, HealthProfile, Kitchen, Notice, Pharmacy, Therapist, User } from "./seed";
 import type { CareData, CareRequest, ExercisePlan, Reminder, Subscription } from "./care";
+import { settingsFrom, type CarePlan } from "./revenue";
 
 export const PHONE_EMAIL_DOMAIN = "phone.wellnest.app";
 export const phoneEmail = (phone: string) => `${phone}@${PHONE_EMAIL_DOMAIN}`;
 export const isPhoneEmail = (email: string) => email.toLowerCase().endsWith(`@${PHONE_EMAIL_DOMAIN}`);
 
 type Client = SupabaseClient<Database>;
-export type Shared = Pick<DB, "users" | "coaches" | "kitchens" | "dishes" | "pharmacies" | "therapists" | "delivery" | "bookings" | "notices" | "care">;
+export type Shared = Pick<DB, "users" | "coaches" | "kitchens" | "dishes" | "pharmacies" | "therapists" | "delivery" | "bookings" | "notices" | "care" | "carePlans" | "settings">;
 
 const CATALOG = { coaches: "coach", kitchens: "kitchen", dishes: "dish", pharmacies: "pharmacy", therapists: "therapist", delivery: "delivery" } as const;
 type CatalogKey = keyof typeof CATALOG;
@@ -69,6 +70,15 @@ export async function loadCloud(client: Client): Promise<Shared> {
   // their store's riders, or everything for admins. The document itself is never selected here.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const riders = await (client as any).from("rider_private").select("delivery_id,phone,rider_user,aadhaar_name,doc_uploaded_at");
+  // Care Plans and rates (migration 0011); empty until it is run.
+  const [plans, settings] = await Promise.all([
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (client as any).from("care_plans").select("id,senior_id,starts,ends,price,verified,granted_by"),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (client as any).from("app_settings").select("key,value"),
+  ]);
+  type PlanRow = { id: string; senior_id: string; starts: string; ends: string; price: number; verified: boolean; granted_by: string | null };
+  const carePlans: CarePlan[] = (plans?.error ? [] : ((plans?.data ?? []) as PlanRow[])).map((p) => ({ id: p.id, seniorId: p.senior_id, starts: p.starts, ends: p.ends, price: p.price, verified: p.verified, free: !!p.granted_by }));
   const priv = new Map<string, RiderPrivate>((riders?.error ? [] : ((riders?.data ?? []) as RiderPrivate[])).map((r) => [r.delivery_id, r]));
   const err = people.error ?? catalog.error ?? bookings.error ?? notices.error ?? care.error;
   if (err) throw new Error(err.message);
@@ -83,6 +93,8 @@ export async function loadCloud(client: Client): Promise<Shared> {
       return p ? { ...d, phone: p.phone, riderUserId: p.rider_user ?? undefined, aadhaarName: p.aadhaar_name ?? undefined, docUploadedAt: p.doc_uploaded_at ?? undefined } : d;
     }),
     bookings: (bookings.data ?? []).map((r) => r.data as unknown as Booking),
+    carePlans,
+    settings: settingsFrom(settings?.error ? [] : ((settings?.data ?? []) as { key: string; value: number }[])),
     notices: (notices.data ?? []).map((r) => ({ ...(r.data as unknown as Omit<Notice, "id" | "userId">), id: r.id, userId: r.user_id })),
     care: {
       plans: of<ExercisePlan>("plan"),
@@ -118,8 +130,9 @@ function changes<T>(prev: T[], next: T[], key: (x: T) => string) {
 }
 
 function careRows(d: DB): { id: string; kind: CareKind; senior_id: string; data: unknown }[] {
-  // Alert markers: a booking id, "renew:<subscription id>" or "missed:<senior id>:<date>".
+  // Alert markers: a booking id, "renew:<subscription id>", "plan:<care plan id>" or "missed:<senior id>:<date>".
   const seniorOfBooking = (id: string) => id.startsWith("renew:") ? d.care.subscriptions.find((s) => s.id === id.slice(6))?.seniorId
+    : id.startsWith("plan:") ? d.carePlans.find((p) => p.id === id.slice(5))?.seniorId
     : id.startsWith("missed:") ? id.split(":")[1] : d.bookings.find((b) => b.id === id)?.seniorId;
   return [
     ...d.care.reminders.map((x) => ({ id: x.id, kind: "reminder" as const, senior_id: x.seniorId, data: x })),

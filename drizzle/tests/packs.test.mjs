@@ -1,5 +1,6 @@
 // Batch 3 (0008): coach packs, server-only purchases, credit rules.
 import postgres from 'postgres';
+import { prep } from './_prep.mjs';
 const sql = postgres({ onnotice: () => {} });
 const id = n => `00000000-0000-0000-0000-0000000005${String(n).padStart(2, '0')}`;
 const K = id(1), A = id(2), C = id(3), U = id(4), C2 = id(5);
@@ -51,7 +52,7 @@ ok(!(await upd(K, { remaining: 9 })).ok, 'credits never exceed the pack size');
 
 // Booking with credits
 const when = new Date(Date.now() + 2 * 86400e3).toISOString();
-const book = (bid, extra) => as(K, t => t`insert into bookings (id, senior_id, booked_by, data) values (${bid}, ${K}, ${K}, ${t.json({ id: bid, type: 'fitness', partnerId: 'co-1', status: 'confirmed', when, title: 'Yoga', ...extra })})`);
+const book = async (bid, extra) => { const d = await prep(sql, { id: bid, type: 'fitness', partnerId: 'co-1', status: 'confirmed', when, title: 'Yoga', ...extra }, K, K, { keepAmount: true }); return as(K, t => t`insert into bookings (id, senior_id, booked_by, data) values (${bid}, ${K}, ${K}, ${t.json(d)})`); };
 ok(!(await book('b1', { subscriptionId: 's1', amount: 500 })).ok, 'a credit booking must cost ₹0');
 ok(!(await book('b2', { subscriptionId: 's-none', amount: 0 })).ok, 'an unknown pack is refused');
 ok(!(await as(K, t => t`insert into bookings (id, senior_id, booked_by, data) values ('b3', ${K}, ${K}, ${t.json({ id: 'b3', type: 'fitness', partnerId: 'co-2', status: 'confirmed', when, subscriptionId: 's1', amount: 0 })})`)).ok, "a pack can't be used with another coach");

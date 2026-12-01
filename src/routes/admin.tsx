@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Shell, fmtWhen, STATUS_LABEL } from "@/components/Shell";
 import { useStore } from "@/lib/store";
+import { AdminRevenue } from "@/components/Earnings";
 import { TAG_LABEL, type DietTag } from "@/lib/seed";
 import { FLOW, canCancel } from "@/lib/booking-rules";
 import { CareAdmin } from '@/components/CareFeatures';
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/admin")({
   component: () => <Shell roles={["admin"]}><Admin /></Shell>,
 });
 
-type Tab = "partners" | "dishes" | "orders" | 'care';
+type Tab = "partners" | "dishes" | "orders" | 'care' | "revenue";
 
 function Admin() {
   const { db, toggleVerify, toggleDishTag, resetDemo, setStatus, setPartnerPhoto } = useStore();
@@ -58,7 +59,7 @@ function Admin() {
         {stats.map(([l, v]) => <div key={l} className="surface p-4"><p className="font-display text-2xl font-bold">{v}</p><p className="text-muted-foreground">{l}</p></div>)}
       </div>
       <div className="my-6 flex flex-wrap gap-2">
-        {([["partners", `Partner verification${pendingApps.length + pendingRiders ? ` (${pendingApps.length + pendingRiders} new)` : ""}`], ["dishes", "Dish health tags"], ["orders", "Orders & bookings"], ['care', 'Plans, menus & reviews']] as const).map(([k, l]) => <Button variant="care" size="care" key={k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</Button>)}
+        {([["partners", `Partner verification${pendingApps.length + pendingRiders ? ` (${pendingApps.length + pendingRiders} new)` : ""}`], ["dishes", "Dish health tags"], ["orders", "Orders & bookings"], ['care', 'Plans, menus & reviews'], ["revenue", "Revenue & payouts"]] as const).map(([k, l]) => <Button variant="care" size="care" key={k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</Button>)}
       </div>
 
       {tab === "partners" && (
@@ -101,6 +102,7 @@ function Admin() {
         </div>
       )}
       {tab === 'care' && <CareAdmin />}
+      {tab === "revenue" && <AdminRevenue />}
 
       {tab === "dishes" && (
         <div className="surface overflow-x-auto p-5">

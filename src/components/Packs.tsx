@@ -72,7 +72,7 @@ export function PacksForSale({ coach }: { coach: Coach }) {
         ))}
       </ul>
       {pack && (
-        <UpiCheckout open amount={pack.price} title={`${coach.name} · ${pack.title}`} onClose={() => setPack(null)} onDone={() => setPack(null)}
+        <UpiCheckout open amount={pack.price} title={`${coach.name} · ${pack.title}`} spec={senior ? { kind: "pack", seniorId: senior.id, coachId: coach.id, packId: pack.id } : undefined} onClose={() => setPack(null)} onDone={() => setPack(null)}
           onPaid={async (ref, proof) => { await buyPack(coach.id, pack.id, ref, proof); }} />
       )}
     </section>

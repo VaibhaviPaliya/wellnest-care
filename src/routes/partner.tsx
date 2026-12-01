@@ -16,6 +16,7 @@ import { BookingTracker, trackable } from "@/components/BookingTracker";
 import { LiveMap, type MapPoint } from "@/components/LiveMap";
 import { useLiveLocation } from "@/lib/useLiveLocation";
 import { CoachPlans } from "@/components/CoachPlans";
+import { PartnerEarnings } from "@/components/Earnings";
 import {
   RIDER_STATUS_LABEL, VEHICLES, addressLine, assignRider, currentPosition, distanceKm, etaMinutes, jobDetails, navigateUrl,
   offerSecondsLeft, partnerStatus, startTrip, removeRider, riderStatus, saveRider, setPickup, type JobDetails,
@@ -65,6 +66,7 @@ function PartnerDashboard() {
           {kind === "coach" && listing.verified && <CoachPlans coachId={listing.id} />}
           {kind === "coach" && listing.verified && <CoachPacks coach={listing as Coach} />}
           {(kind === "coach" || kind === "therapist") && <MyCertificates />}
+          {listing.verified && <PartnerEarnings />}
           <Orders listing={listing} kind={kind} />
         </>
       )}

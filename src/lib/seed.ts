@@ -100,7 +100,9 @@ export interface Booking {
   serviceId?: string; doctorApproved?: boolean;
   title: string; partnerId: string; partnerName: string; amount: number;
   when: string; createdAt: string; status: Status; detail: string;
-  items?: { name: string; qty: number; price: number }[];
+  items?: { name: string; qty: number; price: number; dishId?: string; medicineId?: string }[];
+  /** Price breakdown worked out by Cloud when the booking is saved (batch 6). */
+  money?: { amount: number; base: number; deliveryFee: number; commission: number; commissionPct: number; partnerShare: number };
   prescription?: string; prescriptionData?: string; videoUrl?: string;
   review?: { rating: number; text: string; punctuality?: number; safety?: number; explanation?: number; at?: string; hidden?: boolean };
   upiRef: string;

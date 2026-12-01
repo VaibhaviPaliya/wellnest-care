@@ -1,6 +1,7 @@
 // Partner self-registration, admin verification and pincode rules (migration 0003). Run after rls.test.mjs setup:
 //   psql -f drizzle/migrations/0003_partners_and_pincodes.sql && node drizzle/tests/partners.test.mjs
 import postgres from 'postgres';
+import { prep } from './_prep.mjs';
 const sql = postgres({ onnotice: () => {} });
 const K = '00000000-0000-0000-0000-00000000000a', H = '00000000-0000-0000-0000-00000000000b', A = '00000000-0000-0000-0000-00000000000c',
   AD = '00000000-0000-0000-0000-00000000000e', P = '00000000-0000-0000-0000-0000000000f1', Q = '00000000-0000-0000-0000-0000000000f2';
@@ -48,7 +49,7 @@ ok(await sees(AD, pid), 'the admin sees the pending listing');
 
 // Bookings before approval are refused
 const bk = (id, senior, by, partner, type = 'medicine', extra = {}) => ({ id, senior_id: senior, booked_by: by, data: { type, partnerId: partner, when: day(1), status: 'pending_review', title: 'Order', ...extra } });
-const ins = (t, b) => t`insert into bookings (id, senior_id, booked_by, data) values (${b.id}, ${b.senior_id}, ${b.booked_by}, ${t.json(b.data)})`;
+const ins = async (t, b) => t`insert into bookings (id, senior_id, booked_by, data) values (${b.id}, ${b.senior_id}, ${b.booked_by}, ${t.json(await prep(sql, b.data, b.senior_id, b.booked_by))})`;
 ok(!(await as(K, t => ins(t, bk('m0', K, K, pid)))).ok, 'an unapproved partner cannot be booked');
 
 // Admin approves

@@ -6,6 +6,7 @@ import { CONDITION_LABEL } from "@/lib/seed";
 import { useT } from "@/lib/i18n";
 import { localDate } from "@/lib/care";
 import { ExerciseProgress } from "@/components/ExerciseProgress";
+import { CarePlanCard } from "@/components/CarePlan";
 
 export const Route = createFileRoute("/home")({
   head: () => ({
@@ -62,6 +63,7 @@ function HomePage() {
         ))}
       </div>
 
+      <CarePlanCard />
       <ExerciseProgress seniorId={senior.id} name={senior.name.split(" ")[0]} />
       <TodayReminders seniorId={senior.id} />
       <Section title="Today" items={today} empty="Nothing scheduled for today." />

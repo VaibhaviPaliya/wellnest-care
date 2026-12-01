@@ -5,6 +5,7 @@ import { BadgeCheck, FileUp, Check } from "lucide-react";
 import { toast } from "sonner";
 import { PageTitle, Shell, UpiCheckout } from "@/components/Shell";
 import { useStore } from "@/lib/store";
+import { CarePlanCard } from "@/components/CarePlan";
 import { partnersFor } from "@/lib/partners";
 import { ServiceArea } from "@/components/ServiceArea";
 import { PartnerAvatar } from '@/components/PartnerAvatar';
@@ -41,8 +42,9 @@ function Pharmacy() {
   const [pay, setPay] = useState(false);
 
   const meds = medicines.filter((m) => picked.includes(m.id));
-  const subtotal = mode === "select" ? meds.reduce((s, m) => s + m.price, 0) : 250;
-  const total = subtotal + 20;
+  const subtotal = mode === "select" ? meds.reduce((s, m) => s + m.price, 0) : db.settings.prescriptionEstimate;
+  const fee = db.settings.deliveryFeeMedicine;
+  const total = subtotal + fee;
   const pharmacy = pharmacies.find((p) => p.id === ph);
   const can = !!pharmacy && !reading && sessionDate(day, slot) > new Date() && (mode === "upload" ? !!attachment : picked.length > 0);
   const upload = (input: HTMLInputElement) => {
@@ -63,6 +65,7 @@ function Pharmacy() {
   return (
     <>
       <PageTitle title="Medicines & Delivery" sub="Only licensed, verified pharmacies. Pharmacist checks every prescription." />
+      <CarePlanCard compact />
       <ServiceArea what="pharmacies" />
       <div className="flex gap-2">
         <Button variant="care" size="care" className="chip" aria-pressed={mode === "upload"} onClick={() => setMode("upload")}>Upload prescription</Button>
@@ -80,7 +83,7 @@ function Pharmacy() {
                 <span className="text-muted-foreground">JPG, PNG or PDF · up to 1 MB · test data only</span>
                 <input type="file" accept="image/jpeg,image/png,application/pdf" className="sr-only" onChange={(e) => upload(e.target)} />
               </label>
-              <p className="mt-3 text-muted-foreground">Estimated ₹250 — final price confirmed by the pharmacist.</p>
+              <p className="mt-3 text-muted-foreground">Estimated ₹{db.settings.prescriptionEstimate} — final price confirmed by the pharmacist.</p>
             </>
           ) : (
             <>
@@ -122,18 +125,19 @@ function Pharmacy() {
           <div className="mt-2 flex flex-wrap gap-2">{[0, 1, 2, 3].map((i) => <Button variant="care" size="care" key={i} className="chip" aria-pressed={day === i} onClick={() => { setDay(i); setSlot(["09:00", "13:00", "18:00"].find((s) => sessionDate(i, s) > new Date()) ?? "09:00"); }}>{i === 0 ? "Today" : i === 1 ? "Tomorrow" : sessionDate(i, "09:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric" })}</Button>)}</div>
           <div className="mt-2 flex flex-wrap gap-2">{["09:00", "13:00", "18:00"].map((s) => <Button variant="care" size="care" key={s} className="chip" aria-pressed={slot === s} disabled={sessionDate(day, s) <= new Date()} onClick={() => setSlot(s)}>{s}</Button>)}</div>
           <p className="mt-4 flex justify-between"><span>Medicines</span><span>₹{subtotal}</span></p>
-          <p className="flex justify-between text-muted-foreground"><span>Delivery</span><span>₹20</span></p>
+          <p className="flex justify-between text-muted-foreground"><span>Delivery</span><span>₹{fee}</span></p>
           <p className="mt-2 flex justify-between border-t pt-2 text-base font-semibold"><span>Total</span><span>₹{total}</span></p>
           <Button variant="care" size="care" className="btn btn-accent mt-4 w-full" disabled={!can} onClick={() => setPay(true)}>Send to pharmacy & pay</Button>
         </div>
       </div>
 
       <UpiCheckout open={pay} amount={total} title={`Medicines from ${pharmacy?.name}`}
+        spec={senior && pharmacy ? { kind: "booking", seniorId: senior.id, draft: { type: "medicine", partnerId: pharmacy.id, ...(mode === "upload" ? { prescription: file ?? "prescription" } : { items: meds.map((m) => ({ medicineId: m.id, qty: 1 })) }), title: `Medicines from ${pharmacy.name}` } } : undefined}
         onClose={() => setPay(false)}
         onDone={() => { setPay(false); nav({ to: "/activity" }); }}
         onPaid={(paymentRef) => {
           if (!can || !pharmacy) throw new Error("Please choose a pharmacy, medicines and a future delivery time.");
-          createBooking({ type: "medicine", title: mode === "upload" ? "Prescription order" : "Medicine order", partnerId: ph, partnerName: pharmacy.name, amount: total, when: sessionDate(day, slot).toISOString(), detail: mode === "upload" ? `Prescription: ${file}` : meds.map((m) => m.name).join(", "), prescription: mode === "upload" ? file ?? undefined : undefined, prescriptionData: mode === "upload" ? attachment ?? undefined : undefined, items: mode === "select" ? meds.map((m) => ({ name: m.name, qty: 1, price: m.price })) : [], upiRef: paymentRef });
+          createBooking({ type: "medicine", title: mode === "upload" ? "Prescription order" : "Medicine order", partnerId: ph, partnerName: pharmacy.name, amount: total, when: sessionDate(day, slot).toISOString(), detail: mode === "upload" ? `Prescription: ${file}` : meds.map((m) => m.name).join(", "), prescription: mode === "upload" ? file ?? "prescription" : undefined, items: mode === "upload" ? undefined : meds.map((m) => ({ medicineId: m.id, name: m.name, qty: 1, price: m.price })), prescriptionData: mode === "upload" ? attachment ?? undefined : undefined, upiRef: paymentRef });
           toast.success("Sent to pharmacy! Track delivery under Bookings.");
         }} />
     </>

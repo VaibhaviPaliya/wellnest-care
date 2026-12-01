@@ -8,8 +8,10 @@ import { useStore } from "@/lib/store";
 import { BrandMark } from "@/components/BrandMark";
 import { LangToggle, useT } from "@/lib/i18n";
 import type { Role } from "@/lib/seed";
-import { HIDDEN_METHODS, RAZORPAY_KEY_ID, RAZORPAY_TEST_MODE, loadRazorpay, toPaise } from "@/lib/payments";
+import { HIDDEN_METHODS, RAZORPAY_KEY_ID, RAZORPAY_TEST_MODE, loadRazorpay, toPaise, type PaymentSpec } from "@/lib/payments";
 import { createPaymentOrder, verifyPayment } from "@/lib/payments.functions";
+import { confirmPayment, startPayment } from "@/lib/money.functions";
+import { activeCarePlan } from "@/lib/revenue";
 
 export function Logo() {
   const { t } = useT();
@@ -116,9 +118,14 @@ export function PageTitle({ title, sub, back = true }: { title: string; sub?: st
   );
 }
 
-/** Razorpay checkout (test mode). Opens Razorpay's own window; the booking is saved only after the payment succeeds. */
-export function UpiCheckout({ open, amount, title, onClose, onPaid, onDone }: { open: boolean; amount: number; title: string; onClose: () => void; onPaid: (paymentRef: string, proof?: { orderId: string; signature: string }) => void | Promise<void>; onDone: () => void }) {
-  const { me } = useStore();
+/**
+ * Razorpay checkout. Opens Razorpay's own window; the booking is saved only after the payment succeeds.
+ * Signed in to Cloud, `spec` says what is being paid for: the server prices it, creates the order (with the
+ * partner's share sent by Razorpay Route when set up) and checks the payment before anything is saved.
+ */
+export function UpiCheckout({ open, amount, title, spec, onClose, onPaid, onDone }: { open: boolean; amount: number; title: string; spec?: PaymentSpec; onClose: () => void; onPaid: (paymentRef: string, proof?: { orderId: string; signature: string }) => void | Promise<void>; onDone: () => void }) {
+  const { me, cloud, db } = useStore();
+  const serverPriced = cloud && !!spec;
   // "razorpay": our dialog steps aside so Razorpay's window can take focus.
   const [stage, setStage] = useState<"form" | "preparing" | "razorpay" | "saving" | "done">("form");
   const [ref, setRef] = useState("");
@@ -133,9 +140,14 @@ export function UpiCheckout({ open, amount, title, onClose, onPaid, onDone }: { 
   const pay = async () => {
     if (busy.current) return;
     busy.current = true;
+    if (serverPriced && spec.kind !== "care_plan" && !activeCarePlan(db.carePlans, spec.seniorId)) {
+      reset("Start the WellNest Care Plan first — it's needed for every booking. You'll find it on the Home page.");
+      return;
+    }
     setStage("preparing");
     try {
-      const [, order] = await Promise.all([loadRazorpay(), createPaymentOrder({ data: { amount, purpose: title } })]);
+      const [, order] = await Promise.all([loadRazorpay(), serverPriced ? startPayment({ data: { spec } }) : createPaymentOrder({ data: { amount, purpose: title } }).then((o) => ({ ...o, amount }))]);
+      if (order.amount !== amount) throw new Error(`The price is now ₹${order.amount}. Please check your order and try again.`);
       const Razorpay = window.Razorpay;
       if (!Razorpay) throw new Error("Razorpay did not load.");
       const rzp = new Razorpay({
@@ -149,13 +161,15 @@ export function UpiCheckout({ open, amount, title, onClose, onPaid, onDone }: { 
         handler: async (r) => {
           setStage("saving");
           try {
-            if (order.orderId) {
+            if (serverPriced) {
+              await confirmPayment({ data: { spec, paymentId: r.razorpay_payment_id, ...(r.razorpay_order_id && r.razorpay_signature ? { orderId: r.razorpay_order_id, signature: r.razorpay_signature } : {}) } });
+            } else if (order.orderId) {
               if (!r.razorpay_order_id || !r.razorpay_signature) throw new Error("Payment details are incomplete.");
               const { ok } = await verifyPayment({ data: { orderId: r.razorpay_order_id, paymentId: r.razorpay_payment_id, signature: r.razorpay_signature } });
               if (!ok) throw new Error("Payment could not be verified.");
             }
             await save(r.razorpay_payment_id, r.razorpay_order_id && r.razorpay_signature ? { orderId: r.razorpay_order_id, signature: r.razorpay_signature } : undefined);
-          } catch (error) { reset(error instanceof Error ? error.message : "Payment could not be verified."); }
+          } catch (error) { reset(`${error instanceof Error ? error.message : "Payment could not be verified."} (Razorpay ref ${r.razorpay_payment_id})`); }
         },
       });
       rzp.on("payment.failed", (r) => toast.error(r.error?.description ?? "Payment failed. Please try again."));

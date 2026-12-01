@@ -12,7 +12,7 @@ import { servesPincode, type Address } from './pincode';
 import { MAX_PLANS_PER_COACH, planProblem } from './exercise';
 import { isDetailed, reviewProblem, type ReviewInput } from './reviews';
 import { MAX_PACKS, packProblem, renewalsDue, subscriptionCoach, type Pack } from './packs';
-import { purchasePack } from './packs.functions';
+import { DEFAULT_SETTINGS, activeCarePlan, carePlanReminderDue, type CarePlan, type Settings } from './revenue';
 import { needsDoctorApproval } from './therapy';
 import { activePlan, missedTwoDays } from './progress';
 import { PARTNER_KEY, applicationProblem, dishProblem, findMyListing, listingFields, type Listing, type PartnerApplication } from './partners';
@@ -23,6 +23,10 @@ export interface DB {
   bookings: Booking[]; notices: Notice[]; currentUserId: string | null; activeSeniorId: string | null;
   care: CareData;
   delivery: DeliveryPartner[];
+  /** WellNest Care Plans (read-only here; created by the server after payment). */
+  carePlans: CarePlan[];
+  /** Commission, delivery fees and Care Plan price from Cloud. */
+  settings: Settings;
   /** Last local change (ms). */
   updatedAt: number;
 }
@@ -30,7 +34,7 @@ const KEY = "wellnest-db-v1";
 const fresh = (): DB => ({
   users: seedUsers, coaches: seedCoaches, kitchens: seedKitchens, dishes: seedDishes, pharmacies: seedPharmacies, therapists: seedTherapists,
   bookings: seedBookings, notices: seedNotices, currentUserId: null, activeSeniorId: null,
-  care: freshCare(), delivery: seedDelivery, updatedAt: 0,
+  care: freshCare(), delivery: seedDelivery, carePlans: [], settings: DEFAULT_SETTINGS, updatedAt: 0,
 });
 const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 9)}`;
 
@@ -303,8 +307,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const renew = renewalsDue(db.care.subscriptions.filter(s => s.seniorId === senior.id), db.care.bookingAlerts, now);
       const missedOf = (d: DB) => { const mine = d.care.completions.filter(c => c.seniorId === senior.id); return missedTwoDays(senior.id, activePlan(d.care.plans, mine), mine, d.care.bookingAlerts, now); };
       const missed = missedOf(db);
-      if (!due.length && !soon.length && !renew.length && !missed) return [];
-      const titles = [...due.map(r => `Reminder: ${r.label}`), ...soon.map(b => `Starting soon: ${b.title}`), ...renew.map(s => `Pack ending soon: ${s.title ?? 'Exercise pack'}`), ...(missed ? [`${senior.name} missed 2 exercise days`] : [])];
+      const planDue = carePlanReminderDue(db.carePlans, senior.id, db.care.bookingAlerts, now);
+      if (!due.length && !soon.length && !renew.length && !missed && !planDue) return [];
+      const titles = [...due.map(r => `Reminder: ${r.label}`), ...soon.map(b => `Starting soon: ${b.title}`), ...renew.map(s => `Pack ending soon: ${s.title ?? 'Exercise pack'}`), ...(missed ? [`${senior.name} missed 2 exercise days`] : []), ...(planDue ? ["Care Plan ending soon"] : [])];
       const today = localDate(now);
       update(d => {
         // Recompute from the latest state so overlapping timer ticks never fire twice.
@@ -312,14 +317,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const soonNow = bookingsStartingSoon(d.bookings.filter(b => b.seniorId === senior.id), d.care.bookingAlerts, now);
         const renewNow = renewalsDue(d.care.subscriptions.filter(s => s.seniorId === senior.id), d.care.bookingAlerts, now);
         const missedNow = missedOf(d);
-        if (!dueNow.length && !soonNow.length && !renewNow.length && !missedNow) return d;
+        const planNow = carePlanReminderDue(d.carePlans, senior.id, d.care.bookingAlerts, now);
+        if (!dueNow.length && !soonNow.length && !renewNow.length && !missedNow && !planNow) return d;
         const dueIds = new Set(dueNow.map(r => r.id));
         let notices = d.notices;
         for (const r of dueNow) notices = notifyAll({ ...d, notices }, senior.id, `Reminder: ${r.label}`, `Scheduled for ${r.time} today`);
         for (const b of soonNow) notices = notifyAll({ ...d, notices }, senior.id, `Starting soon: ${b.title}`, `${b.partnerName} · ${new Date(b.when).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`);
         for (const s of renewNow) notices = notifyAll({ ...d, notices }, senior.id, `Pack ending soon: ${s.title ?? 'Exercise pack'}`, `${s.remaining} session${s.remaining === 1 ? '' : 's'} left · ends ${new Date(s.ends).toLocaleDateString('en-IN')} · renew from the coach's profile (no automatic renewal)`);
+        if (planNow) notices = notifyAll({ ...d, notices }, senior.id, "Care Plan ending soon", `Bookings stay open until ${new Date(d.carePlans.find((p) => `plan:${p.id}` === planNow)!.ends).toLocaleDateString("en-IN")}. Renew from the Home page to keep booking (no automatic renewal).`);
         if (missedNow) notices = notifyAll({ ...d, notices }, senior.id, `${senior.name} missed 2 exercise days`, `No exercise was marked done on the last two plan days. A gentle call might help — or check whether the plan still suits them.`);
-        return { ...d, notices, care: { ...d.care, reminders: d.care.reminders.map(r => dueIds.has(r.id) ? { ...r, lastFired: today } : r), bookingAlerts: [...d.care.bookingAlerts, ...soonNow.map(b => b.id), ...renewNow.map(s => `renew:${s.id}`), ...(missedNow ? [missedNow] : [])].slice(-200) } };
+        return { ...d, notices, care: { ...d.care, reminders: d.care.reminders.map(r => dueIds.has(r.id) ? { ...r, lastFired: today } : r), bookingAlerts: [...d.care.bookingAlerts, ...soonNow.map(b => b.id), ...renewNow.map(s => `renew:${s.id}`), ...(missedNow ? [missedNow] : []), ...(planNow ? [planNow] : [])].slice(-200) } };
       });
       return titles;
     },
@@ -423,6 +430,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     createBooking: (b) => {
       if (!me || !senior || !canManageSenior(me, senior)) throw new Error("Link a senior before booking.");
       if (!senior.consent?.given || !senior.health) throw new Error("The senior must complete their consent and health profile first.");
+      if (cloudUserId && !activeCarePlan(db.carePlans, senior.id)) throw new Error("Start the WellNest Care Plan first — it's needed for every booking.");
       const partners: { id: string; name: string; verified: boolean; servicePincodes?: string[] }[] = b.type === "fitness" ? db.coaches : b.type === "meal" ? db.kitchens : b.type === "therapy" ? db.therapists : db.pharmacies;
       if (!partners.some((p) => p.id === b.partnerId && p.verified)) throw new Error("This partner is not available.");
       const partner = partners.find((p) => p.id === b.partnerId)!;
@@ -584,11 +592,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const coach = db.coaches.find((c) => c.id === coachId && c.verified);
       const pack = coach?.packs?.find((p) => p.id === packId);
       if (!coach || !pack) throw new Error("This pack is no longer available.");
-      if (cloudUserId) {
-        await purchasePack({ data: { coachId, packId, seniorId: senior.id, paymentId: paymentRef, ...(proof ?? {}) } });
-        await reload();
-        return;
-      }
+      // Cloud: the server already checked the payment and added the pack (confirmPayment); just refresh.
+      if (cloudUserId) { void proof; await reload(); return; }
       const now = new Date();
       const sub = { id: uid("sub"), seniorId: senior.id, planId: "", coachId, packId, title: pack.title, sessions: pack.sessions, remaining: pack.sessions, price: pack.price,
         starts: now.toISOString(), ends: new Date(now.getTime() + pack.days * 86400000).toISOString(), cancelled: false, paymentRef, verified: false };

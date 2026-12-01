@@ -13,6 +13,7 @@ const people = [
 const tables: Record<string, unknown[]> = {
   catalog: [...seedCoaches.map((d, i) => ({ kind: "coach", id: d.id, ord: i, data: d })), ...seedKitchens.map((d, i) => ({ kind: "kitchen", id: d.id, ord: i, data: d })), ...seedPharmacies.map((d, i) => ({ kind: "pharmacy", id: d.id, ord: i, data: d })), ...seedDelivery.map((d, i) => ({ kind: "delivery", id: d.id, ord: i, data: d }))],
   bookings: [], notices: [], care_items: [],
+  care_plans: [{ id: "cp-1", senior_id: K, starts: "2020-01-01T00:00:00Z", ends: "2099-01-01T00:00:00Z", price: 199, verified: true, granted_by: null }],
   profiles: [{ id: K, username: "demo_kamala" }],
   user_roles: [{ role: "senior" }],
 };

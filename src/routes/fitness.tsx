@@ -7,6 +7,7 @@ import { Award, BadgeCheck, Home, Monitor, Star } from "lucide-react";
 import { toast } from "sonner";
 import { PageTitle, Shell, UpiCheckout } from "@/components/Shell";
 import { useStore } from "@/lib/store";
+import { CarePlanCard } from "@/components/CarePlan";
 import { coachModesFor } from "@/lib/pincode";
 import { partnersFor } from "@/lib/partners";
 import { ServiceArea } from "@/components/ServiceArea";
@@ -65,6 +66,7 @@ function Fitness() {
   return (
     <>
       <PageTitle title="Fitness Coaches" sub="Every coach is background-verified and trained for seniors." />
+      <CarePlanCard compact />
       <ServiceArea what="home-visit coaches" />
       <FitnessExtras />
       <div className="surface space-y-3 p-4">
@@ -119,6 +121,7 @@ function Fitness() {
         </Dialog>
       )}
       <UpiCheckout open={pay} amount={sel?.coach.price ?? 0} title={sel ? `${sel.kind} with ${sel.coach.name}` : ""}
+        spec={sel && senior ? { kind: "booking", seniorId: senior.id, draft: { type: "fitness", partnerId: sel.coach.id, title: `${sel.kind} with ${sel.coach.name}` } } : undefined}
         onClose={() => { setPay(false); }}
         onPaid={(paymentRef) => {
           book(false, paymentRef);

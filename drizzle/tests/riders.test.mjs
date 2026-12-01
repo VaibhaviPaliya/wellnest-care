@@ -1,6 +1,7 @@
 // Delivery partners, masked Aadhaar, dispatch and live tracking (migration 0004).
 //   psql -f 0003… -f 0004…; node drizzle/tests/riders.test.mjs
 import postgres from 'postgres';
+import { prep } from './_prep.mjs';
 const sql = postgres({ onnotice: () => {} });
 const id = n => `00000000-0000-0000-0000-0000000001${String(n).padStart(2, '0')}`;
 const K = id(1), A = id(2), S = id(3), R1 = id(4), R2 = id(5), X = id(6), AD = id(7), C = id(8), S2 = id(9);
@@ -29,7 +30,7 @@ await sql`insert into catalog (kind, id, data) values
   ('coach', 'co-c', ${sql.json({ id: 'co-c', name: 'Coach Meera', verified: true, status: 'approved', ownerId: C, mode: ['home'], servicePincodes: ['560011'] })}),
   ('pharmacy', 'p1', ${sql.json({ id: 'p1', name: 'Apollo', verified: true, servicePincodes: ['560011'] })})`;
 const order = (bid, partner = 'ph-s', type = 'medicine', extra = {}) => ({ id: bid, data: { id: bid, type, partnerId: partner, partnerName: 'Ramesh Medicals', when: hrs(5), status: type === 'medicine' ? 'pending_review' : 'confirmed', title: 'Order', amount: 125, ...extra } });
-const place = (uid, o) => as(uid, t => t`insert into bookings (id, senior_id, booked_by, data) values (${o.id}, ${K}, ${uid}, ${t.json(o.data)})`);
+const place = async (uid, o) => { const d = await prep(sql, o.data, K, uid); return as(uid, t => t`insert into bookings (id, senior_id, booked_by, data) values (${o.id}, ${K}, ${uid}, ${t.json(d)})`); };
 const bk = async bid => (await sql`select data from bookings where id = ${bid}`)[0]?.data;
 const online = (uid, lat = 12.94, lng = 77.59) => as(uid, t => t`select set_presence(true, ${lat}, ${lng}, 15)`);
 

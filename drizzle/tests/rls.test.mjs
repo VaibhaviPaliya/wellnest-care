@@ -1,4 +1,5 @@
 import postgres from 'postgres';
+import { prep } from './_prep.mjs';
 const sql = postgres({ onnotice: () => {} }); // uses PGHOST / PGPORT / PGUSER / PGDATABASE
 const K = '00000000-0000-0000-0000-00000000000a', H = '00000000-0000-0000-0000-00000000000b', A = '00000000-0000-0000-0000-00000000000c', X = '00000000-0000-0000-0000-00000000000d', AD = '00000000-0000-0000-0000-00000000000e';
 let pass = 0, fail = 0;
@@ -9,7 +10,7 @@ async function as(uid, fn) {
 }
 const fut = new Date(Date.now() + 86400000).toISOString(), past = new Date(Date.now() - 86400000).toISOString();
 const bk = (id, senior, by, partner = 'c1', when = fut) => ({ id, senior, by, data: { type: 'fitness', partnerId: partner, when, status: 'confirmed', title: 'Yoga' } });
-const ins = (t, b) => t`insert into bookings (id, senior_id, booked_by, data) values (${b.id}, ${b.senior}, ${b.by}, ${t.json(b.data)})`;
+const ins = async (t, b) => t`insert into bookings (id, senior_id, booked_by, data) values (${b.id}, ${b.senior}, ${b.by}, ${t.json(await prep(sql, b.data, b.senior, b.by))})`;
 
 await sql`truncate auth.users cascade`; await sql`delete from catalog`;
 for (const [id, ph] of [[K, '9876543210'], [H, '9876500001'], [A, '9123456789'], [X, '9000000001'], [AD, '9999999999']]) {

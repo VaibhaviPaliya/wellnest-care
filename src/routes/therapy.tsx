@@ -9,6 +9,7 @@ import { PartnerAvatar } from "@/components/PartnerAvatar";
 import { ServiceArea } from "@/components/ServiceArea";
 import { CheckField } from "@/components/CheckField";
 import { useStore } from "@/lib/store";
+import { CarePlanCard } from "@/components/CarePlan";
 import { partnersFor } from "@/lib/partners";
 import { ratingOf } from "@/lib/reviews";
 import { isSlotAvailable, sessionDate } from "@/lib/booking-rules";
@@ -65,6 +66,7 @@ function Therapy() {
   return (
     <>
       <PageTitle title="Therapy Massage" sub="Certified therapists, verified by WellNest, visiting at home." />
+      <CarePlanCard compact />
       <ServiceArea what="massage therapists" />
       {needsOk && (
         <p className="surface mb-4 flex items-start gap-2 border-amber-300 bg-amber-50 p-4 text-sm"><ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
@@ -119,6 +121,7 @@ function Therapy() {
         </Dialog>
       )}
       <UpiCheckout open={pay} amount={sel?.service.price ?? 0} title={sel ? `${sel.service.name} with ${sel.t.name}` : ""}
+        spec={sel && senior ? { kind: "booking", seniorId: senior.id, draft: { type: "therapy", partnerId: sel.t.id, serviceId: sel.service.id, title: `${sel.service.name} with ${sel.t.name}` } } : undefined}
         onClose={() => setPay(false)}
         onPaid={(paymentRef) => { book(paymentRef); }}
         onDone={() => { setPay(false); setSel(null); nav({ to: "/activity" }); }} />

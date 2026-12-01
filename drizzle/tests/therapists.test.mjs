@@ -1,5 +1,6 @@
 // Batch 4 (0009): massage therapists — registration, visibility, booking rules, progress and tracking.
 import postgres from 'postgres';
+import { prep } from './_prep.mjs';
 const sql = postgres({ onnotice: () => {} });
 const id = n => `00000000-0000-0000-0000-0000000009${String(n).padStart(2, '0')}`;
 const K = id(1), A = id(2), T = id(3), U = id(4), X = id(5), ADM = id(6);
@@ -49,7 +50,7 @@ await sql`update catalog set data = data || '{"verified": true, "status": "appro
 // Booking rules
 const ist = (days, hm) => { const d = new Date(Date.now() + days * 86400e3 + 5.5 * 3600e3).toISOString().slice(0, 10); return new Date(`${d}T${hm}:00+05:30`).toISOString(); };
 const when = ist(2, '10:00');
-const book = (who, senior, bid, extra = {}) => as(who, t => t`insert into bookings (id, senior_id, booked_by, data) values (${bid}, ${senior}, ${who}, ${t.json({ id: bid, type: 'therapy', partnerId: tid, partnerName: 'Lakshmi', status: 'confirmed', when, title: 'Full body', serviceId: 'sv-1', amount: 900, ...extra })})`);
+const book = async (who, senior, bid, extra = {}) => { const d = await prep(sql, { id: bid, type: 'therapy', partnerId: tid, partnerName: 'Lakshmi', status: 'confirmed', when, title: 'Full body', serviceId: 'sv-1', amount: 900, ...extra }, senior, who, { keepAmount: true }); return as(who, t => t`insert into bookings (id, senior_id, booked_by, data) values (${bid}, ${senior}, ${who}, ${t.json(d)})`); };
 ok(!(await book(K, K, 'b0', { serviceId: 'sv-x' })).ok, 'an unknown service is refused');
 ok(!(await book(K, K, 'b0', { amount: 1 })).ok, 'the price must match the service');
 ok(!(await book(K, K, 'b0', { when: ist(2, '11:15') })).ok, 'the time must be one of the therapist\'s slots');

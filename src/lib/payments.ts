@@ -29,6 +29,14 @@ export const HIDDEN_METHODS = [{ method: "paylater" }, { method: "cardless_emi" 
 interface RazorpayInstance { open: () => void; on: (event: "payment.failed", cb: (r: RazorpayFailure) => void) => void; }
 declare global { interface Window { Razorpay?: new (options: RazorpayOptions) => RazorpayInstance } }
 
+/** A booking as the page will save it; the server prices it from the catalogue (never from the browser). */
+export type BookingDraft = { type: "fitness" | "meal" | "medicine" | "therapy"; partnerId: string } & Record<string, unknown>;
+/** What a payment is for. The server works out the amount, the commission and the partner's share from this. */
+export type PaymentSpec =
+  | { kind: "booking"; seniorId: string; draft: BookingDraft }
+  | { kind: "pack"; seniorId: string; coachId: string; packId: string }
+  | { kind: "care_plan"; seniorId: string };
+
 let loading: Promise<void> | null = null;
 /** Loads Razorpay's checkout script once. */
 export function loadRazorpay(): Promise<void> {

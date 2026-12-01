@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_SETTINGS } from "./revenue";
 import {
   arrivalWindow,
   assignDelivery,
@@ -100,7 +101,7 @@ describe("delivery partners and arrival", () => {
 
 describe("two-phone demo sync", () => {
   const base = (over: Partial<DB> = {}): DB => ({
-  therapists: [],
+  therapists: [], carePlans: [], settings: DEFAULT_SETTINGS,
     users: [],
     coaches: [],
     kitchens: [],
