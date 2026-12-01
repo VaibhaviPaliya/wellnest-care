@@ -14,6 +14,8 @@ import { ServiceArea } from "@/components/ServiceArea";
 import { PartnerAvatar } from '@/components/PartnerAvatar';
 import type { Coach } from "@/lib/seed";
 import { isSlotAvailable, sessionDate } from "@/lib/booking-rules";
+import { SlotPicker, firstFreeSlot } from "@/components/SlotPicker";
+import { useNow } from "@/hooks/use-now";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { FitnessExtras } from '@/components/CareFeatures';
 import { hasActiveSubscription } from '@/lib/care';
@@ -46,16 +48,16 @@ function Fitness() {
   // Online classes work anywhere; home visits only where the coach serves the senior's pincode.
   const modesOf = (c: Coach) => coachModesFor(c, senior?.pincode);
   const list = partnersFor(db.coaches, "coach", senior?.pincode).filter((c) => (type === "all" || c.types.includes(type)) && (mode === "all" || modesOf(c).includes(mode)) && (level === "all" || c.level === level));
-  const days = [0, 1, 2, 3].map((i) => { const d = new Date(); d.setDate(d.getDate() + i); return d; });
+  const now = useNow();
 
   const choose = (coach: Coach) => {
-    const day = days.findIndex((_, i) => coach.slots.some((slot) => isSlotAvailable(i, slot, coach.id, db.bookings)));
-    const slot = coach.slots.find((slot) => isSlotAvailable(day, slot, coach.id, db.bookings));
-    if (day < 0 || !slot) return toast.error("No available slots in the next four days.");
+    const first = firstFreeSlot(coach.slots, coach.id, "fitness", db.bookings, 4);
+    if (!first) return toast.error("No available slots in the next four days.");
+    const { day, slot } = first;
     const sessionMode = mode !== "all" && modesOf(coach).includes(mode) ? mode : modesOf(coach)[0];
     setSel({ coach, day, slot, mode: sessionMode, kind: type !== "all" && coach.types.includes(type) ? type : coach.types[0] });
   };
-  const available = !!sel && isSlotAvailable(sel.day, sel.slot, sel.coach.id, db.bookings);
+  const available = !!sel && !!sel.slot && isSlotAvailable(sel.day, sel.slot, sel.coach.id, db.bookings, now);
   const credit = sel ? db.care.subscriptions.find(s => s.seniorId === senior?.id && hasActiveSubscription(s) && s.remaining > 0 && subscriptionCoach(s, db.care.plans) === sel.coach.id && sessionDate(sel.day, sel.slot) < new Date(s.ends)) : undefined;
   const book = (useCredit: boolean, paymentRef?: string) => {
     if (!sel || !available) throw new Error('This slot is no longer available.');
@@ -108,10 +110,7 @@ function Fitness() {
             <div className="flex flex-wrap gap-2">{sel.coach.types.map((t) => <Button variant="care" size="care" key={t} className="chip capitalize" aria-pressed={sel.kind === t} onClick={() => setSel({ ...sel, kind: t })}>{t}</Button>)}</div>
             <p className="mb-2 mt-4 font-bold">How</p>
             <div className="flex flex-wrap gap-2">{modesOf(sel.coach).map((m) => <Button variant="care" size="care" key={m} className="chip" aria-pressed={sel.mode === m} onClick={() => setSel({ ...sel, mode: m })}>{m === "home" ? "Home visit" : "Online live"}</Button>)}</div>
-            <p className="mb-2 mt-4 font-bold">Day</p>
-            <div className="flex flex-wrap gap-2">{days.map((d, i) => <Button variant="care" size="care" key={i} className="chip" aria-pressed={sel.day === i} disabled={!sel.coach.slots.some((s) => isSlotAvailable(i, s, sel.coach.id, db.bookings))} onClick={() => setSel({ ...sel, day: i, slot: sel.coach.slots.find((s) => isSlotAvailable(i, s, sel.coach.id, db.bookings)) ?? "" })}>{i === 0 ? "Today" : i === 1 ? "Tomorrow" : d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric" })}</Button>)}</div>
-            <p className="mb-2 mt-4 font-bold">Time</p>
-            <div className="flex flex-wrap gap-2">{sel.coach.slots.map((s) => <Button variant="care" size="care" key={s} className="chip" disabled={!isSlotAvailable(sel.day, s, sel.coach.id, db.bookings)} aria-pressed={sel.slot === s} onClick={() => setSel({ ...sel, slot: s })}>{s}</Button>)}</div>
+            <SlotPicker slots={sel.coach.slots} partnerId={sel.coach.id} type="fitness" bookings={db.bookings} days={4} now={now} day={sel.day} slot={sel.slot} onChange={(day, slot) => setSel({ ...sel, day, slot })} />
             <div className="mt-6 flex gap-3">
               {credit && <Button variant="care" size="care" className="btn btn-primary" disabled={!available} onClick={() => { try { book(true); setSel(null); nav({ to: '/activity' }); } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not book.'); } }}>Use 1 credit</Button>}
               <Button variant="care" size="care" className="btn btn-outline flex-1" onClick={() => setSel(null)}>Cancel</Button>

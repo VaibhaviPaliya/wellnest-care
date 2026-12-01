@@ -17,6 +17,7 @@ import { HealthForm } from "@/components/HealthForm";
 import type { Address } from "@/lib/pincode";
 import { TermsConsent } from "@/components/TermsConsent";
 import { HeroShowcase } from "@/components/HeroShowcase";
+import { validCity } from "@/lib/booking-rules";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -106,6 +107,7 @@ function Login() {
     if (!/^[a-zA-Z0-9_.]{3,20}$/.test(username.trim())) return toast.error("Username: 3–20 letters, numbers, _ or .");
     const n = age ? Number(age) : undefined;
     if (n !== undefined && (n < 18 || n > 120)) return toast.error("Please enter a valid age.");
+    if (!validCity(city)) return toast.error("Please enter your city.");
     setStep("terms");
   };
   const finish = (health?: { h: HealthProfile; addr: Address }) => {
@@ -113,6 +115,7 @@ function Login() {
     if (!/^[a-zA-Z0-9_.]{3,20}$/.test(username.trim())) return toast.error("Username: 3–20 letters, numbers, _ or .");
     const n = age ? Number(age) : undefined;
     if (n !== undefined && (n < 18 || n > 120)) return toast.error("Please enter a valid age.");
+    if (!validCity(city)) return toast.error("Please enter your city.");
     if (pendingCloud) {
       setBusy(true);
       void completeCloudRegistration({ name: name.trim(), username, role, age: n, city }).then((err) => { setBusy(false); if (err) toast.error(err); else toast.success("Account created. Welcome to WellNest!"); if (err) setPendingHealth(null); });
@@ -200,7 +203,7 @@ function Login() {
               <input id="username" className="field" placeholder="e.g. kamala_r" value={username} onChange={(e) => setUsername(e.target.value.replace(/\s/g, ""))} />
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <div><label htmlFor="age" className="mb-2 block font-bold">Age (optional)</label><input id="age" inputMode="numeric" maxLength={3} className="field" value={age} onChange={(e) => setAge(e.target.value.replace(/\D/g, ""))} /></div>
-                <div><label htmlFor="city" className="mb-2 block font-bold">City (optional)</label><input id="city" className="field" value={city} onChange={(e) => setCity(e.target.value)} /></div>
+                <div><label htmlFor="city" className="mb-2 block font-bold">City</label><input id="city" className="field" required aria-required="true" autoComplete="address-level2" maxLength={60} value={city} onChange={(e) => setCity(e.target.value)} /></div>
               </div>
               <p className="mb-2 mt-4 font-bold">I am a…</p>
               <div className="grid gap-2">

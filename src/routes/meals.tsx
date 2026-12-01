@@ -14,6 +14,8 @@ import { CONDITION_LABEL, DIET_LABEL, TAG_LABEL } from "@/lib/seed";
 import { MealExtras } from '@/components/CareFeatures';
 import { calorieTarget } from '@/lib/care';
 import { RatingBadge } from '@/components/RatingBadge';
+import { MEAL_LEAD_MS, isSlotOpen, mealTime } from "@/lib/booking-rules";
+import { useNow } from "@/hooks/use-now";
 
 export const Route = createFileRoute("/meals")({
   head: () => ({
@@ -35,6 +37,7 @@ function Meals() {
   const [cart, setCart] = useState<Record<string, number>>({});
   const [kitchen, setKitchen] = useState<string>("all");
   const [slot, setSlot] = useState("13:00");
+  const now = useNow();
   const [pay, setPay] = useState(false);
   const [source, setSource] = useState<'all' | 'dabba' | 'restaurant'>('all');
   const [sort, setSort] = useState<'default' | 'calories'>('default');
@@ -88,9 +91,9 @@ function Meals() {
                 <span className="font-display text-base font-semibold">₹{d.price}</span>
                 {cart[d.id] ? (
                   <div className="flex items-center gap-2">
-                    <Button variant="care" size="care" className="btn btn-outline min-h-11 px-3" aria-label="Remove one" onClick={() => add(d.id, -1)}><Minus className="h-5 w-5" /></Button>
+                    <Button variant="care" size="care" className="btn btn-outline min-h-11 px-3" repeatable aria-label="Remove one" onClick={() => add(d.id, -1)}><Minus className="h-5 w-5" /></Button>
                     <span className="w-6 text-center text-base font-semibold">{cart[d.id]}</span>
-                    <Button variant="care" size="care" className="btn btn-primary min-h-11 px-3" aria-label="Add one" onClick={() => add(d.id, 1)}><Plus className="h-5 w-5" /></Button>
+                    <Button variant="care" size="care" className="btn btn-primary min-h-11 px-3" repeatable aria-label="Add one" onClick={() => add(d.id, 1)}><Plus className="h-5 w-5" /></Button>
                   </div>
                 ) : <Button variant="care" size="care" className="btn btn-primary" onClick={() => add(d.id, 1)}>Add</Button>}
               </div>
@@ -109,8 +112,8 @@ function Meals() {
               <p className="mt-2 flex justify-between text-muted-foreground"><span>Delivery</span><span>₹{fee}</span></p>
               <p className="mt-2 flex justify-between border-t pt-2 text-base font-semibold"><span>Total</span><span>₹{total}</span></p>
               <p className="mb-2 mt-4 font-bold">Deliver at</p>
-              <p className="mb-2 text-muted-foreground">{(() => { const d = new Date(); const [hour, minute] = slot.split(":").map(Number); d.setHours(hour, minute, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); return d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" }); })()}</p>
-              <div className="flex flex-wrap gap-2">{["08:30", "13:00", "19:30"].map((s) => <Button variant="care" size="care" key={s} className="chip" aria-pressed={slot === s} onClick={() => setSlot(s)}>{s === "08:30" ? "Breakfast" : s === "13:00" ? "Lunch" : "Dinner"} {s}</Button>)}</div>
+              <p className="mb-2 text-muted-foreground">{mealTime(slot, now).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })}</p>
+              <div className="flex flex-wrap gap-2">{["08:30", "13:00", "19:30"].map((s) => <Button variant="care" size="care" key={s} className="chip" aria-pressed={slot === s} onClick={() => setSlot(s)}>{s === "08:30" ? "Breakfast" : s === "13:00" ? "Lunch" : "Dinner"} {s}{!isSlotOpen(0, s, now, MEAL_LEAD_MS) && <span className="text-xs"> · Tomorrow</span>}</Button>)}</div>
               <Button variant="care" size="care" className="btn btn-accent mt-5 w-full" onClick={() => setPay(true)}>Pay ₹{total}</Button>
             </>
           )}
@@ -123,7 +126,7 @@ function Meals() {
         onDone={() => { setPay(false); setCart({}); nav({ to: "/activity" }); }}
         onPaid={(paymentRef) => {
           if (!items.length) throw new Error("Your cart is empty. Please choose a suitable dish.");
-          const w = new Date(); const [hh, mm] = slot.split(":").map(Number); w.setHours(hh, mm, 0, 0); if (w < new Date()) w.setDate(w.getDate() + 1);
+          const w = mealTime(slot);
           createBooking({ type: "meal", title: `${slot === "08:30" ? "Breakfast" : slot === "13:00" ? "Lunch" : "Dinner"} from ${kName(kitchenIds[0]).split(" ")[0]}`, partnerId: kitchenIds[0], partnerName: kName(kitchenIds[0]), amount: total, when: w.toISOString(), detail: `${items.length} item(s)`, items: items.map((i) => ({ dishId: i.d.id, name: i.d.name, qty: i.qty, price: i.d.price })), upiRef: paymentRef });
           toast.success("Order placed! Family members have been alerted.");
         }} />

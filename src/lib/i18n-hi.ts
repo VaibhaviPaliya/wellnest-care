@@ -1594,4 +1594,12 @@ export const HI_EXTRA: Record<string, string> = {
   "Please sign in again to delete your account.": "खाता हटाने के लिए फिर से साइन इन करें।",
   "Refund approved: {title}": "रिफ़ंड मंज़ूर: {title}",
   "No-show report closed: {title}": "न आने की रिपोर्ट बंद: {title}",
+  "No times left on this day. Please choose another day.": "इस दिन कोई समय नहीं बचा। कृपया दूसरा दिन चुनें।",
+  "Please enter your city.": "कृपया अपना शहर लिखें।",
+  "This booking is already being placed.": "यह बुकिंग पहले से हो रही है।",
+  "Please choose a time at least an hour from now.": "कृपया अभी से कम से कम एक घंटे बाद का समय चुनें।",
+  "Couldn't send a code right now. Please try again in a minute.": "अभी कोड नहीं भेजा जा सका। कृपया एक मिनट बाद फिर प्रयास करें।",
+  "This payment has already been used for a booking.": "यह भुगतान पहले ही किसी बुकिंग में इस्तेमाल हो चुका है।",
+  "Booked": "बुक हो चुका",
+  "Couldn't check the code right now. Please try again.": "अभी कोड जाँचा नहीं जा सका। कृपया फिर प्रयास करें।",
 };

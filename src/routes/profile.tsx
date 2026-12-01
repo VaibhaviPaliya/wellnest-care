@@ -157,7 +157,7 @@ function DetailsForm({ me }: { me: User }) {
         {cloud ? <div className="sm:col-span-2"><MobileVerify current={me.phone || undefined} /></div> : field("phone", "Mobile number", { inputMode: "numeric", maxLength: 10 })}
         {field("email", "Email", { type: "email" })}
         {field("age", "Age", { inputMode: "numeric", maxLength: 3 })}
-        {field("city", "City")}
+        {field("city", "City", { required: true, maxLength: 60, autoComplete: "address-level2" })}
       </div>
       <Button variant="care" size="care" className="btn btn-primary mt-5 w-full sm:w-auto" onClick={save}>Save details</Button>
     </>

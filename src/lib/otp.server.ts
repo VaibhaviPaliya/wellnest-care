@@ -25,20 +25,36 @@ export type SendResult = { mode: "sms"; ref?: string; resendAfter: number };
 
 const env = (k: string) => (typeof process !== "undefined" ? process.env[k]?.trim() : undefined) || undefined;
 let cached: { at: number; p: Provider | null } | null = null;
+// One shared import of the server-only database client (a burst of requests waits on the same one).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let adminP: Promise<any> | null = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const getAdmin = (): Promise<any> => (adminP ??= import("@/integrations/supabase/client.server").then((m) => m.supabaseAdmin).catch((e) => { adminP = null; throw e; }));
 
-async function secretRows(): Promise<Map<string, string>> {
+async function secretRows(): Promise<Map<string, string> | null> {
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await getAdmin();
     // app_secrets is deliberately absent from the generated (browser) types.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data } = await (supabaseAdmin as any).from("app_secrets").select("name,value").or("name.like.twilio_%,name.like.messagecentral_%,name.like.fast2sms_%");
+    const { data, error } = await (supabaseAdmin as any).from("app_secrets").select("name,value").or("name.like.twilio_%,name.like.messagecentral_%,name.like.fast2sms_%");
+    if (error) return null;
     return new Map(((data ?? []) as { name: string; value: string }[]).map((r) => [r.name, String(r.value).trim()]));
-  } catch { return new Map(); }
+  } catch { return null; }
 }
 
+let inflight: Promise<Provider | null> | null = null;
+/**
+ * The SMS provider to use. A burst of requests shares one settings lookup, and a failed lookup is not remembered
+ * (so one database hiccup can't switch SMS off for everyone for a minute).
+ */
 export async function smsProvider(): Promise<Provider | null> {
   if (cached && Date.now() - cached.at < 60_000) return cached.p;
-  const rows = await secretRows();
+  inflight ??= lookupProvider().finally(() => { inflight = null; });
+  return inflight;
+}
+async function lookupProvider(): Promise<Provider | null> {
+  const fetched = await secretRows();
+  const rows = fetched ?? new Map<string, string>();
   const get = (envKey: string, row: string) => env(envKey) || rows.get(row) || undefined;
   let p: Provider | null = null;
   const f2s = get("FAST2SMS_API_KEY", "fast2sms_api_key");
@@ -53,7 +69,7 @@ export async function smsProvider(): Promise<Provider | null> {
       else if (token) p = { kind: "twilio", accountSid, serviceSid, user: accountSid, pass: token };
     }
   }
-  cached = { at: Date.now(), p };
+  if (fetched || p) cached = { at: Date.now(), p };
   return p;
 }
 const NOT_SET_UP = "SMS codes aren't set up yet. Please contact WellNest support.";
@@ -71,7 +87,19 @@ export async function rateLimit(phone: string, purpose = "sign_in"): Promise<voi
   } catch { ip = null; }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let admin: any;
-  try { admin = (await import("@/integrations/supabase/client.server")).supabaseAdmin; } catch { return; }
+  // Fail closed: if the server can't reach its database, no code is sent (otherwise the limits could be skipped).
+  try { admin = await getAdmin(); } catch { throw new Error("Couldn't send a code right now. Please try again in a minute."); }
+  const LIMITS: Record<string, string> = {
+    phone_15m: "Too many codes requested for this number. Please wait 15 minutes and try again.",
+    phone_day: "Too many codes requested for this number today. Please try again tomorrow.",
+    ip_hour: "Too many code requests from your network. Please try again in an hour.",
+  };
+  // 0016: check and record in one locked step, so a burst of simultaneous requests can't slip past the limit.
+  try {
+    const { data: hit, error } = await admin.rpc("otp_take", { _phone: phone, _ip: ip, _purpose: purpose });
+    if (!error) { if (hit) throw new Error(LIMITS[String(hit)] ?? LIMITS["phone_15m"]); return; }
+  } catch (e) { if (e instanceof Error && Object.values(LIMITS).includes(e.message)) throw e; }
+  // Older Cloud without 0016: count, then record.
   const since = (ms: number) => new Date(Date.now() - ms).toISOString();
   const count = async (col: "phone" | "ip", value: string, ms: number): Promise<number | null> => {
     try {
@@ -121,7 +149,7 @@ const F2S_TTL_MS = 10 * 60_000;
 const F2S_MAX_TRIES = 5;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function codesTable(): Promise<any> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const supabaseAdmin = await getAdmin();
   // otp_codes is server-only and deliberately absent from the browser types.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (supabaseAdmin as any).from("otp_codes");
@@ -174,16 +202,37 @@ async function f2sCheck(p: Extract<Provider, { kind: "fast2sms" }>, phone: strin
     if (r.body.status_code === 400 || /invalid|wrong|incorrect/i.test(why)) return false;
     throw new Error("Couldn't check the code right now. Please try again.");
   }
+  const expected = await codeHash(phone, id, code);
+  const same = (stored: string) => {
+    let diff = expected.length ^ stored.length;
+    for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ stored.charCodeAt(i);
+    return diff === 0;
+  };
+  // 0016: each guess uses up a try atomically before it is checked, and a code is marked used by exactly one
+  // request, so 50 guesses sent at once still get only 5 checks and a code can't be used twice.
+  const supabaseAdmin = await getAdmin();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rpc = (supabaseAdmin as any).rpc?.bind(supabaseAdmin);
+  const tried = rpc ? await rpc("otp_try", { _id: id, _phone: phone, _max: F2S_MAX_TRIES }) : { error: { message: "no rpc" } };
+  if (!tried.error && tried.data) {
+    const v = tried.data as { hash?: string; error?: string };
+    if (v.error === "used") throw new Error("This code was already used. Please request a new one.");
+    if (v.error === "expired") throw new Error("That code has expired. Please request a new one.");
+    if (v.error === "tries") throw new Error("Too many attempts. Please request a new code.");
+    if (!v.hash) throw new Error("This code request has expired. Please request a new code.");
+    if (!same(String(v.hash))) return false;
+    const won = await rpc("otp_use", { _id: id });
+    if (won.error || won.data !== true) throw new Error("This code was already used. Please request a new one.");
+    return true;
+  }
+  // Older Cloud without 0016.
   const table = await codesTable();
   const { data: row } = await table.select("*").eq("id", id).maybeSingle();
   if (!row || row.phone !== phone) throw new Error("This code request has expired. Please request a new code.");
   if (row.used_at) throw new Error("This code was already used. Please request a new one.");
   if (new Date(row.expires_at).getTime() < Date.now()) throw new Error("That code has expired. Please request a new one.");
   if (row.attempts >= F2S_MAX_TRIES) throw new Error("Too many attempts. Please request a new code.");
-  const expected = await codeHash(phone, id, code);
-  let diff = expected.length ^ String(row.code_hash).length;
-  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ String(row.code_hash).charCodeAt(i);
-  if (diff !== 0) { await (await codesTable()).update({ attempts: row.attempts + 1 }).eq("id", id); return false; }
+  if (!same(String(row.code_hash))) { await (await codesTable()).update({ attempts: row.attempts + 1 }).eq("id", id); return false; }
   await (await codesTable()).update({ used_at: new Date().toISOString() }).eq("id", id);
   return true;
 }

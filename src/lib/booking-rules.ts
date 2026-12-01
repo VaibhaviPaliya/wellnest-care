@@ -55,7 +55,59 @@ export function sessionDate(day: number, slot: string, now = new Date()): Date {
   return date;
 }
 
+/** Coaches and therapists need this much notice: a home-visit slot closer than this (or already past) isn't offered. */
+export const VISIT_LEAD_MS = 60 * 60 * 1000;
+/** Deliveries (medicines) need this much notice. */
+export const DELIVERY_LEAD_MS = 30 * 60 * 1000;
+/** Kitchens need this much notice to cook; a meal slot closer than this goes to the next day. */
+export const MEAL_LEAD_MS = 45 * 60 * 1000;
+
+/** When a meal ordered now for `slot` (HH:MM) arrives: today, or tomorrow if today's slot is past or too close. */
+export function mealTime(slot: string, now = new Date()): Date {
+  return isSlotOpen(0, slot, now, MEAL_LEAD_MS) ? sessionDate(0, slot, now) : sessionDate(1, slot, now);
+}
+
+/** Still bookable by time alone: in the future by at least the lead time. Past times are never offered. */
+export function isSlotOpen(day: number, slot: string, now = new Date(), leadMs = VISIT_LEAD_MS): boolean {
+  return sessionDate(day, slot, now).getTime() - now.getTime() >= leadMs;
+}
+
+export function isSlotTaken(day: number, slot: string, partnerId: string, bookings: Booking[], now = new Date(), type: Booking["type"] = "fitness"): boolean {
+  const t = sessionDate(day, slot, now).getTime();
+  return bookings.some((b) => b.type === type && b.partnerId === partnerId && b.status !== "cancelled" && new Date(b.when).getTime() === t);
+}
+
 export function isSlotAvailable(day: number, slot: string, coachId: string, bookings: Booking[], now = new Date(), type: Booking["type"] = "fitness"): boolean {
-  const date = sessionDate(day, slot, now);
-  return date > now && !bookings.some((b) => b.type === type && b.partnerId === coachId && b.status !== "cancelled" && new Date(b.when).getTime() === date.getTime());
+  return isSlotOpen(day, slot, now) && !isSlotTaken(day, slot, coachId, bookings, now, type);
+}
+
+/**
+ * Day offsets (0 = today) to offer: only days that still have a time left, so "Today" disappears once its last
+ * slot has passed and the list moves on to keep `count` days.
+ */
+export function openDays(slots: string[], count: number, now = new Date(), leadMs = VISIT_LEAD_MS): number[] {
+  const out: number[] = [];
+  for (let d = 0; out.length < count && d < count + 2; d++) if (slots.some((s) => isSlotOpen(d, s, now, leadMs))) out.push(d);
+  return out;
+}
+
+export function dayLabel(day: number, now = new Date()): string {
+  const d = new Date(now);
+  d.setDate(d.getDate() + day);
+  const date = d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric" });
+  return day === 0 ? `Today · ${date}` : day === 1 ? `Tomorrow · ${date}` : date;
+}
+/** City names: letters (any script), spaces, dots, hyphens and apostrophes, 2–60 characters. */
+export const validCity = (c: string | undefined) => /^[\p{L}][\p{L}\p{M} .'-]{1,59}$/u.test((c ?? "").trim());
+
+/** Two booking attempts with the same key within this window are treated as one (double tap / repeat request). */
+export const DUPLICATE_WINDOW_MS = 5000;
+/**
+ * What makes two booking attempts "the same": the payment if there is one; otherwise the senior, partner, time
+ * and (for orders) the items or prescription.
+ */
+export function bookingKey(b: Pick<Booking, "type" | "partnerId" | "when" | "seniorId"> & { upiRef?: string; items?: unknown; prescription?: string; subscriptionId?: string }): string {
+  if (b.upiRef && /^pay_/.test(b.upiRef)) return `pay:${b.upiRef}`;
+  const visit = b.type === "fitness" || b.type === "therapy";
+  return [b.type, b.seniorId, b.partnerId, b.when, visit ? "" : JSON.stringify(b.items ?? null), visit ? "" : b.prescription ?? ""].join("|");
 }

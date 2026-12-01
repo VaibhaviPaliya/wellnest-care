@@ -100,7 +100,11 @@ export const confirmPayment = createServerFn({ method: "POST" })
       partner_kind: exp.partnerKind, partner_id: exp.partnerId, partner_share: exp.partnerShare,
       routed, payout: exp.partnerId && exp.partnerShare > 0 ? (routed ? "route" : "due") : "none", verified,
     });
-    if (payErr) throw new Error("Payment received, but it couldn't be recorded. Please contact support with your payment reference.");
+    if (payErr) {
+      // The same payment confirmed twice at once (double tap, retry): the first request records it and does the rest.
+      if ((payErr as { code?: string }).code === "23505") return { verified, duplicate: true };
+      throw new Error("Payment received, but it couldn't be recorded. Please contact support with your payment reference.");
+    }
 
     const now = new Date();
     const notify = async (title: string, body: string) => {
@@ -110,6 +114,13 @@ export const confirmPayment = createServerFn({ method: "POST" })
     };
 
     if (spec.kind === "care_plan") {
+      // 0016: one plan per payment, and plans bought at the same moment stack instead of overlapping.
+      const rec = await admin.rpc("record_care_plan", { _senior: spec.seniorId, _payment: data.paymentId, _price: exp.amount, _verified: verified });
+      if (!rec.error && rec.data) {
+        const ends = new Date((rec.data as { ends: string }).ends);
+        if ((rec.data as { created?: boolean }).created) await notify("WellNest Care Plan active", `Bookings are open until ${ends.toLocaleDateString("en-IN")} · ₹${exp.amount} paid · no automatic renewal`);
+        return { verified };
+      }
       const { data: setting } = await admin.from("app_settings").select("value").eq("key", "care_plan_days").maybeSingle();
       const days = Number(setting?.value ?? 30);
       const { data: last } = await admin.from("care_plans").select("ends").eq("senior_id", spec.seniorId).order("ends", { ascending: false }).limit(1);

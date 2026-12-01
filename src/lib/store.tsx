@@ -4,7 +4,7 @@ import {
   type Booking, type DeliveryPartner, type PartnerKind, type Coach, type DietTag, type Dish, type HealthProfile, type Kitchen, type Notice, type Pharmacy, type Role, type Status, type User, type ProfileDetails, type PartnerType, type Therapist,
 } from "./seed";
 import { supabase } from "@/integrations/supabase/client";
-import { canAccessBooking, canManageSenior, canTransition } from "./booking-rules";
+import { bookingKey, canAccessBooking, canManageSenior, canTransition, DUPLICATE_WINDOW_MS, validCity, VISIT_LEAD_MS } from "./booking-rules";
 import { cloudMessage, loadCloud, planWrites, runOp, watchCloud, type Op, type Shared } from './cloud';
 import { phoneCodeSignIn } from './cloud.functions';
 import { toast } from 'sonner';
@@ -251,6 +251,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     : null;
 
   const update = useCallback((fn: (d: DB) => DB) => setDb((d) => fn(d)), []);
+  // Bookings placed in the last few seconds, so a double tap (or a flood of taps) can't create the same one twice
+  // before the screen has re-rendered.
+  const recentBookings = useRef(new Map<string, number>());
   const myListing = me?.role === "partner" ? findMyListing(db, me.id) : null;
   const patchMe = (fn: (u: User) => User) =>
     update((d) => ({ ...d, users: d.users.map((u) => (u.id === d.currentUserId ? fn(u) : u)) }));
@@ -365,6 +368,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     completeCloudRegistration: async (p) => {
       if (!pendingCloud) return "Please verify your email first.";
       if (!["senior", "family", "partner", "delivery"].includes(p.role)) return "Only Senior, Family, Partner or Delivery accounts can be registered.";
+      if (!validCity(p.city)) return "Please enter your city.";
       const username = p.username.trim().toLowerCase();
       const { error } = await supabase.from("profiles").update({ name: p.name.trim(), username, age: p.age ?? null, city: p.city?.trim() || null }).eq("id", pendingCloud.id);
       if (error) return error.code === "23505" ? "That username is taken. Please choose another." : "Could not save your details.";
@@ -386,6 +390,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (existing) return existing;
       const username = extra.username?.trim().toLowerCase();
       if (username && db.users.some((u) => u.username === username)) throw new Error("That username is taken. Please choose another.");
+      if (!validCity(extra.city)) throw new Error("Please enter your city.");
       const u: User = { id: uid("u"), phone, name, role, linkedSeniorIds: [], username, email, age: extra.age, city: extra.city?.trim() || undefined };
       update((d) => ({ ...d, users: [...d.users, u], currentUserId: u.id, activeSeniorId: null }));
       return u;
@@ -401,6 +406,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (phone && !/^\d{10}$/.test(phone)) return "Mobile number must be 10 digits.";
       if (!email && !phone) return "Keep at least a mobile number or an email.";
       if (p.age !== undefined && (p.age < 18 || p.age > 120)) return "Please enter a valid age.";
+      if (!validCity(p.city)) return "Please enter your city.";
       const others = db.users.filter((u) => u.id !== me.id);
       if (others.some((u) => u.username === username)) return "That username is taken.";
       if (email && others.some((u) => u.email?.toLowerCase() === email)) return "That email is used by another account.";
@@ -471,8 +477,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (homeService && !servesPincode(partner, senior.pincode)) throw new Error(`${partner.name} does not serve pincode ${senior.pincode}.`);
       if (b.type === "therapy" && needsDoctorApproval(senior.health) && !b.doctorApproved) throw new Error("Please confirm a doctor has approved massage for this senior.");
       if (new Date(b.when) <= new Date()) throw new Error("Please select a future time.");
+      if ((b.type === "fitness" || b.type === "therapy") && new Date(b.when).getTime() - Date.now() < VISIT_LEAD_MS / 2) throw new Error("Please choose a time at least an hour from now.");
       if ((b.type === "fitness" || b.type === "therapy") && db.bookings.some((existing) => existing.type === b.type && existing.partnerId === b.partnerId && existing.status !== "cancelled" && existing.when === b.when)) throw new Error("This slot has already been booked.");
       const sid = senior.id;
+      const dedupe = bookingKey({ ...b, seniorId: sid });
+      const seen = recentBookings.current.get(dedupe);
+      if (seen && Date.now() - seen < DUPLICATE_WINDOW_MS) throw new Error("This booking is already being placed.");
+      if (b.upiRef && db.bookings.some((x) => x.upiRef === b.upiRef)) throw new Error("This payment has already been used for a booking.");
       const subscription = b.subscriptionId ? db.care.subscriptions.find(s => s.id === b.subscriptionId && s.seniorId === sid && hasActiveSubscription(s) && s.remaining > 0) : undefined;
       if (b.subscriptionId && (!subscription || b.type !== 'fitness' || subscriptionCoach(subscription, db.care.plans) !== b.partnerId || new Date(b.when) >= new Date(subscription.ends))) throw new Error('No valid subscription credit for this session.');
       // Stores and kitchens with their own verified riders: the server offers the order to their nearest free rider.
@@ -485,7 +496,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const time = (x: Date) => x.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
       const helper = ownRiders ? `${b.partnerName}'s delivery partner will be assigned shortly — track them under Bookings` : rider ? `Delivery by ${rider.name} (verified) around ${time(new Date(b.when))}` : b.videoUrl ? `${b.partnerName} · online video link in Bookings` : `${b.partnerName} arrives ${time(arrivalWindow(b).from)}–${time(arrivalWindow(b).to)}`;
       const whoRef: Notice["who"] = rider ? { kind: "delivery", id: rider.id, name: rider.name } : ownRiders ? { kind: b.type === "meal" ? "kitchen" : "pharmacy", id: b.partnerId, name: b.partnerName } : { kind: b.type === "therapy" ? "therapist" : "coach", id: b.partnerId, name: b.partnerName };
-      update((d) => ({ ...d, care: { ...d.care, subscriptions: cloudUserId ? d.care.subscriptions /* Cloud uses the credit itself */ : d.care.subscriptions.map(s => s.id === subscription?.id ? { ...s, remaining: s.remaining - 1 } : s) }, bookings: [booking, ...d.bookings], notices: notifyAll(d, sid, `${visit ? "Session booked" : "Order received"}: ${b.title}`, `${who} · ${b.partnerName} · ${new Date(b.when).toLocaleString("en-IN")} · ${helper} · ${subscription ? 'Subscription credit used' : `₹${b.amount} paid via Razorpay`}`, whoRef) }));
+      recentBookings.current.set(dedupe, Date.now());
+      for (const [k, at] of recentBookings.current) if (Date.now() - at > DUPLICATE_WINDOW_MS) recentBookings.current.delete(k);
+      update((d) => d.bookings.some((x) => bookingKey(x) === dedupe && x.status !== "cancelled" && (!!b.upiRef || Date.now() - new Date(x.createdAt).getTime() < DUPLICATE_WINDOW_MS)) ? d : ({ ...d, care: { ...d.care, subscriptions: cloudUserId ? d.care.subscriptions /* Cloud uses the credit itself */ : d.care.subscriptions.map(s => s.id === subscription?.id ? { ...s, remaining: s.remaining - 1 } : s) }, bookings: [booking, ...d.bookings], notices: notifyAll(d, sid, `${visit ? "Session booked" : "Order received"}: ${b.title}`, `${who} · ${b.partnerName} · ${new Date(b.when).toLocaleString("en-IN")} · ${helper} · ${subscription ? 'Subscription credit used' : `₹${b.amount} paid via Razorpay`}`, whoRef) }));
       return booking;
     },
     setStatus: (id, s) => update((d) => {

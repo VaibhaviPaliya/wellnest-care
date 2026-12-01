@@ -13,6 +13,8 @@ import { CarePlanCard } from "@/components/CarePlan";
 import { partnersFor } from "@/lib/partners";
 import { ratingOf } from "@/lib/reviews";
 import { isSlotAvailable, sessionDate } from "@/lib/booking-rules";
+import { SlotPicker, firstFreeSlot } from "@/components/SlotPicker";
+import { useNow } from "@/hooks/use-now";
 import { cheapestService, needsDoctorApproval } from "@/lib/therapy";
 import type { Therapist, TherapyService } from "@/lib/seed";
 
@@ -40,18 +42,18 @@ function Therapy() {
   const [doctorOk, setDoctorOk] = useState(false);
   const [pay, setPay] = useState(false);
   const needsOk = needsDoctorApproval(senior?.health);
-  const free = (t: Therapist, day: number, slot: string) => isSlotAvailable(day, slot, t.id, db.bookings, new Date(), "therapy");
-  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => { const d = new Date(); d.setDate(d.getDate() + i); return d; });
+  const now = useNow();
+  const free = (t: Therapist, day: number, slot: string) => isSlotAvailable(day, slot, t.id, db.bookings, now, "therapy");
   const list = partnersFor(db.therapists, "therapist", senior?.pincode).filter((t) => gender === "all" || t.gender === gender);
 
   const choose = (t: Therapist) => {
-    const day = days.findIndex((_, i) => t.slots.some((s) => free(t, i, s)));
-    const slot = day < 0 ? undefined : t.slots.find((s) => free(t, day, s));
-    if (day < 0 || !slot) return toast.error("No free slots this week.");
+    const first = firstFreeSlot(t.slots, t.id, "therapy", db.bookings, 7);
+    if (!first) return toast.error("No free slots this week.");
+    const { day, slot } = first;
     setDoctorOk(false);
     setSel({ t, service: t.services[0], day, slot });
   };
-  const available = !!sel && free(sel.t, sel.day, sel.slot);
+  const available = !!sel && !!sel.slot && free(sel.t, sel.day, sel.slot);
   const blocked = needsOk && !doctorOk;
   const book = (paymentRef: string) => {
     if (!sel || !available) throw new Error("This slot is no longer available.");
@@ -108,10 +110,7 @@ function Therapy() {
             <p className="mb-2 mt-4 font-bold">Service</p>
             <div className="flex flex-wrap gap-2">{sel.t.services.map((s) => <Button key={s.id} variant="care" size="care" className="chip" aria-pressed={sel.service.id === s.id} onClick={() => setSel({ ...sel, service: s })}>{s.name} · ₹{s.price}</Button>)}</div>
             <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground"><Clock className="h-4 w-4" />{sel.service.minutes} minutes</p>
-            <p className="mb-2 mt-4 font-bold">Day</p>
-            <div className="flex flex-wrap gap-2">{days.map((d, i) => <Button key={i} variant="care" size="care" className="chip" aria-pressed={sel.day === i} disabled={!sel.t.slots.some((s) => free(sel.t, i, s))} onClick={() => setSel({ ...sel, day: i, slot: sel.t.slots.find((s) => free(sel.t, i, s)) ?? sel.slot })}>{i === 0 ? "Today" : d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric" })}</Button>)}</div>
-            <p className="mb-2 mt-4 font-bold">Time</p>
-            <div className="flex flex-wrap gap-2">{sel.t.slots.map((s) => <Button key={s} variant="care" size="care" className="chip" disabled={!free(sel.t, sel.day, s)} aria-pressed={sel.slot === s} onClick={() => setSel({ ...sel, slot: s })}>{s}</Button>)}</div>
+            <SlotPicker slots={sel.t.slots} partnerId={sel.t.id} type="therapy" bookings={db.bookings} days={7} now={now} day={sel.day} slot={sel.slot} onChange={(day, slot) => setSel({ ...sel, day, slot })} />
             {needsOk && <CheckField className="mt-4" checked={doctorOk} onChange={setDoctorOk}>I confirm {senior?.name ?? "the senior"}’s doctor has approved gentle massage.</CheckField>}
             <div className="mt-6 flex gap-3">
               <Button variant="care" size="care" className="btn btn-outline flex-1" onClick={() => setSel(null)}>Cancel</Button>

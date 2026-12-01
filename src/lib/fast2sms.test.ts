@@ -13,15 +13,36 @@ const table = (name: string) => {
   // otp_requests (rate limits): pretend the table isn't there, so limits are skipped in this unit test.
   return { select: () => ({ eq: () => ({ gte: async () => ({ count: null, error: { message: "missing" } }) }) }) };
 };
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: (n: string) => table(n) } }));
+// The 0016 database functions, as the database runs them: each call is one atomic step.
+let rpcOn = false;
+let requests: string[] = [];
+const tick = () => new Promise((r) => setTimeout(r, Math.random() * 5));
+const rpc = async (name: string, a: Record<string, unknown>) => {
+  await tick(); // calls arrive interleaved, like real network requests
+  if (!rpcOn) return { data: null, error: { message: "function does not exist" } };
+  if (name === "otp_take") {
+    if (requests.filter((p) => p === a["_phone"]).length >= 3) return { data: "phone_15m", error: null };
+    requests.push(String(a["_phone"])); return { data: null, error: null };
+  }
+  const c = codes[String(a["_id"])];
+  if (name === "otp_try") {
+    if (!c || c["phone"] !== a["_phone"]) return { data: { error: "missing" }, error: null };
+    if (c["used_at"]) return { data: { error: "used" }, error: null };
+    if (Number(c["attempts"]) >= Number(a["_max"])) return { data: { error: "tries" }, error: null };
+    c["attempts"] = Number(c["attempts"]) + 1; return { data: { hash: c["code_hash"] }, error: null };
+  }
+  if (name === "otp_use") { if (!c || c["used_at"]) return { data: false, error: null }; c["used_at"] = "now"; return { data: true, error: null }; }
+  return { data: null, error: { message: "unknown" } };
+};
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: (n: string) => table(n), rpc: (n: string, a: Record<string, unknown>) => rpc(n, a) } }));
 
-const load = async () => { vi.resetModules(); return import("./otp.server"); };
+const load = async () => { vi.resetModules(); await import("@/integrations/supabase/client.server"); return import("./otp.server"); };
 
 describe("SMS codes via Fast2SMS", () => {
   let sent: { url: string; body: Record<string, string>; auth: string | null }[] = [];
   let reply: { status: number; body: unknown } = { status: 200, body: { return: true, request_id: "r1", message: ["SMS sent successfully."] } };
   beforeEach(() => {
-    sent = []; codes = {}; secrets.length = 0; secrets.push({ name: "fast2sms_api_key", value: "KEY123" });
+    sent = []; codes = {}; rpcOn = false; requests = []; secrets.length = 0; secrets.push({ name: "fast2sms_api_key", value: "KEY123" });
     for (const k of ["FAST2SMS_API_KEY", "MESSAGECENTRAL_CUSTOMER_ID", "MESSAGECENTRAL_PASSWORD"]) delete process.env[k];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
       sent.push({ url, body: JSON.parse(String(init.body)), auth: new Headers(init.headers).get("authorization") });
@@ -75,5 +96,37 @@ describe("SMS codes via Fast2SMS", () => {
     const otp = await load();
     await expect(otp.startPhoneVerification("9876500002")).rejects.toThrow(/Fast2SMS: Complete one transaction/);
     reply = { status: 200, body: { return: true, request_id: "r1", message: ["SMS sent successfully."] } };
+  });
+
+  describe("hyper-request (burst) protection with the 0016 database functions", () => {
+    beforeEach(() => { rpcOn = true; });
+
+    it("20 code requests for one number at the same moment send only 3 texts", async () => {
+      const otp = await load();
+      const r = await Promise.allSettled(Array.from({ length: 20 }, () => otp.startPhoneVerification("9876500002")));
+      console.log(r.map((x) => x.status === "rejected" ? String(x.reason) : "ok").join("\n"));
+      expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(3);
+      expect(sent).toHaveLength(3);
+      expect(r.find((x) => x.status === "rejected")).toMatchObject({ reason: { message: expect.stringMatching(/wait 15 minutes/) } });
+    });
+
+    it("50 wrong guesses at once get only 5 checks, then the code is locked", async () => {
+      const otp = await load();
+      const r = await otp.startPhoneVerification("9876500002");
+      const code = /\b(\d{6})\b/.exec(sent[0].body["message"])![1];
+      const wrong = code === "111111" ? "222222" : "111111";
+      const res = await Promise.allSettled(Array.from({ length: 50 }, () => otp.checkPhoneCode("9876500002", wrong, r.ref)));
+      expect(res.filter((x) => x.status === "fulfilled" && x.value === false)).toHaveLength(5);
+      expect(res.filter((x) => x.status === "rejected")).toHaveLength(45);
+      await expect(otp.checkPhoneCode("9876500002", code, r.ref)).rejects.toThrow(/Too many attempts/);
+    });
+
+    it("the right code sent 10 times at once signs in exactly once", async () => {
+      const otp = await load();
+      const r = await otp.startPhoneVerification("9876500002");
+      const code = /\b(\d{6})\b/.exec(sent[0].body["message"])![1];
+      const res = await Promise.allSettled(Array.from({ length: 10 }, () => otp.checkPhoneCode("9876500002", code, r.ref)));
+      expect(res.filter((x) => x.status === "fulfilled" && x.value === true)).toHaveLength(1);
+    });
   });
 });

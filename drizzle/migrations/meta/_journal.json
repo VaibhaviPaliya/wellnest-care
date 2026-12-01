@@ -120,6 +120,13 @@
       "when": 1796774400000,
       "tag": "0015_security_round2",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796860800000,
+      "tag": "0016_burst_protection",
+      "breakpoints": true
     }
   ]
 }

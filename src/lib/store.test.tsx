@@ -24,7 +24,7 @@ describe("WellNest care rules", () => {
 
   it("never saves health information before explicit consent", async () => {
     const result = await store();
-    act(() => { result.current.register("9000000001", "New Senior", "senior"); });
+    act(() => { result.current.register("9000000001", "New Senior", "senior", { city: "Pune" }); });
     const health = { conditions: ["diabetes" as const], diet: "veg" as const, mobility: "assisted" as const, allergies: "" };
     act(() => result.current.saveHealth(health));
     expect(result.current.me?.health).toBeUndefined();
@@ -154,7 +154,7 @@ describe("WellNest care rules", () => {
   it("does not let an unlinked family member add reminders", async () => {
     const hook = renderHook(() => useStore(), { wrapper: StoreProvider });
     await waitFor(() => expect(hook.result.current.ready).toBe(true));
-    act(() => { hook.result.current.register("9000000003", "Cousin", "family"); });
+    act(() => { hook.result.current.register("9000000003", "Cousin", "family", { city: "Pune" }); });
     expect(hook.result.current.addReminder({ kind: "other", label: "Call", time: "09:00", days: [1] })).not.toBeNull();
   });
 
@@ -194,7 +194,7 @@ describe("partners and pincodes", () => {
   it("runs the partner journey: apply → pending and hidden → admin approves → bookable in its pincodes only", async () => {
     const hook = renderHook(() => useStore(), { wrapper: StoreProvider });
     await waitFor(() => expect(hook.result.current.ready).toBe(true));
-    act(() => { hook.result.current.register("9000000050", "Ramesh", "partner", { username: "ramesh_med" }); });
+    act(() => { hook.result.current.register("9000000050", "Ramesh", "partner", { username: "ramesh_med", city: "Mumbai" }); });
     expect(hook.result.current.me?.role).toBe("partner");
     let err: string | null = "x";
     await act(async () => {
@@ -242,7 +242,7 @@ describe("partners and pincodes", () => {
   it("a partner cannot submit a second listing of another type", async () => {
     const hook = renderHook(() => useStore(), { wrapper: StoreProvider });
     await waitFor(() => expect(hook.result.current.ready).toBe(true));
-    act(() => { hook.result.current.register("9000000051", "Lata", "partner", { username: "lata_k" }); });
+    act(() => { hook.result.current.register("9000000051", "Lata", "partner", { username: "lata_k", city: "Delhi" }); });
     const base = { name: "Lata's Kitchen", licence: "FSSAI-1", contactPhone: "9000000051", address: { line: "Main road", pincode: "560011", city: "Bengaluru", state: "Karnataka" }, servicePincodes: ["560011"] };
     await act(async () => { await hook.result.current.submitPartner("kitchen", base); });
     let err: string | null = null;

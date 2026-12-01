@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BadgeCheck, FileUp, Check } from "lucide-react";
 import { toast } from "sonner";
 import { PageTitle, Shell, UpiCheckout } from "@/components/Shell";
@@ -10,7 +10,8 @@ import { partnersFor } from "@/lib/partners";
 import { ServiceArea } from "@/components/ServiceArea";
 import { PartnerAvatar } from '@/components/PartnerAvatar';
 import { RatingBadge } from '@/components/RatingBadge';
-import { sessionDate } from "@/lib/booking-rules";
+import { DELIVERY_LEAD_MS, dayLabel, isSlotOpen, openDays, sessionDate } from "@/lib/booking-rules";
+import { useNow } from "@/hooks/use-now";
 import { Link } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/pharmacy")({
@@ -46,7 +47,19 @@ function Pharmacy() {
   const fee = db.settings.deliveryFeeMedicine;
   const total = subtotal + fee;
   const pharmacy = pharmacies.find((p) => p.id === ph);
-  const can = !!pharmacy && !reading && sessionDate(day, slot) > new Date() && (mode === "upload" ? !!attachment : picked.length > 0);
+  const now = useNow();
+  const DELIVERY = ["09:00", "13:00", "18:00"];
+  const days = openDays(DELIVERY, 4, now, DELIVERY_LEAD_MS);
+  const times = DELIVERY.filter((s) => isSlotOpen(day, s, now, DELIVERY_LEAD_MS));
+  const slotOk = days.includes(day) && times.includes(slot);
+  // Keep the chosen day/time valid as the clock moves on (e.g. today's last slot passes while the page is open).
+  useEffect(() => {
+    if (slotOk) return;
+    const d = days.includes(day) ? day : days[0] ?? 1;
+    setDay(d);
+    setSlot(DELIVERY.find((s) => isSlotOpen(d, s, now, DELIVERY_LEAD_MS)) ?? "09:00");
+  }, [slotOk, day, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const can = !!pharmacy && !reading && slotOk && (mode === "upload" ? !!attachment : picked.length > 0);
   const upload = (input: HTMLInputElement) => {
     const chosen = input.files?.[0];
     setFile(null); setAttachment(null);
@@ -122,8 +135,8 @@ function Pharmacy() {
           </ul>
           {pharmacies.length === 0 && <p className="mt-3 text-muted-foreground">{senior?.pincode ? `No verified pharmacy delivers to ${senior.pincode} yet.` : "Add a pincode to see pharmacies near you."}</p>}
           <h3 className="mt-5 text-base font-semibold">3. Delivery date & time</h3>
-          <div className="mt-2 flex flex-wrap gap-2">{[0, 1, 2, 3].map((i) => <Button variant="care" size="care" key={i} className="chip" aria-pressed={day === i} onClick={() => { setDay(i); setSlot(["09:00", "13:00", "18:00"].find((s) => sessionDate(i, s) > new Date()) ?? "09:00"); }}>{i === 0 ? "Today" : i === 1 ? "Tomorrow" : sessionDate(i, "09:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric" })}</Button>)}</div>
-          <div className="mt-2 flex flex-wrap gap-2">{["09:00", "13:00", "18:00"].map((s) => <Button variant="care" size="care" key={s} className="chip" aria-pressed={slot === s} disabled={sessionDate(day, s) <= new Date()} onClick={() => setSlot(s)}>{s}</Button>)}</div>
+          <div className="mt-2 flex flex-wrap gap-2">{days.map((i) => <Button variant="care" size="care" key={i} className="chip" aria-pressed={day === i} onClick={() => { setDay(i); setSlot(DELIVERY.find((s) => isSlotOpen(i, s, now, DELIVERY_LEAD_MS)) ?? "09:00"); }}>{dayLabel(i, now)}</Button>)}</div>
+          <div className="mt-2 flex flex-wrap gap-2">{times.map((s) => <Button variant="care" size="care" key={s} className="chip" aria-pressed={slot === s} onClick={() => setSlot(s)}>{s}</Button>)}</div>
           <p className="mt-4 flex justify-between"><span>Medicines</span><span>₹{subtotal}</span></p>
           <p className="flex justify-between text-muted-foreground"><span>Delivery</span><span>₹{fee}</span></p>
           <p className="mt-2 flex justify-between border-t pt-2 text-base font-semibold"><span>Total</span><span>₹{total}</span></p>
