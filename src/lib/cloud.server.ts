@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { seedBookings, seedCoaches, seedDelivery, seedDishes, seedKitchens, seedNotices, seedPharmacies, seedTherapists, seedUsers } from "./seed";
 import { freshCare } from "./care";
-import { phoneEmail } from "./cloud";
+import { phoneEmail, requiredCatalogJson } from "./cloud";
 
 type Admin = SupabaseClient<Database>;
 const DEMO_USERNAMES: Record<string, string> = { "u-senior-1": "demo_kamala", "u-senior-2": "demo_harbhajan", "u-family-1": "demo_arjun", "u-admin-1": "demo_admin" };
@@ -29,7 +29,7 @@ export async function ensureDemoData(admin: Admin): Promise<void> {
     ...seedTherapists.map((x, i) => ({ kind: "therapist", id: x.id, ord: i, data: x })),
     ...seedDelivery.map((x, i) => ({ kind: "delivery", id: x.id, ord: i, data: x })),
     ...freshCare().plans.map((x, i) => ({ kind: "plan", id: x.id, ord: i, data: x })),
-  ].map((r) => ({ ...r, data: r.data as unknown as NonNullable<Json> }));
+  ].map((r) => ({ ...r, data: requiredCatalogJson(r.data) }));
   const { error: catErr } = await admin.from("catalog").upsert(rows, { onConflict: "kind,id", ignoreDuplicates: true });
   if (catErr) throw new Error("Could not load the partner catalogue");
 
@@ -64,5 +64,5 @@ export async function ensureDemoData(admin: Admin): Promise<void> {
   });
   await admin.from("notices").upsert(notices, { onConflict: "id", ignoreDuplicates: true });
 
-  await admin.from("catalog").upsert({ kind: "meta", id: "demo_seeded", ord: 0, data: { at: new Date().toISOString() } });
+  await admin.from("catalog").upsert({ kind: "meta", id: "demo_seeded", ord: 0, data: requiredCatalogJson({ at: new Date().toISOString() }) });
 }

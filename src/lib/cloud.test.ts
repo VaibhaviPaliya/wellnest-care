@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "./revenue";
-import { alertId, isPhoneEmail, loadCloud, phoneEmail, planWrites, toUser, type Op } from "./cloud";
+import { alertId, isPhoneEmail, loadCloud, phoneEmail, planWrites, requiredCatalogJson, toUser, type Op } from "./cloud";
 import { freshCare } from "./care";
 import { seedBookings, seedCoaches } from "./seed";
 import type { DB } from "./store";
@@ -17,6 +17,13 @@ const base = (over: Partial<DB> = {}): DB => ({
   care: { ...freshCare() }, currentUserId: K, activeSeniorId: null, updatedAt: 0, ...over,
 });
 const kinds = (ops: Op[]) => ops.map((o) => (o.t === "insert" || o.t === "update" || o.t === "delete" ? `${o.t}:${o.table}` : o.t));
+
+describe("required catalogue data", () => {
+  it("rejects null data before catalogue writes", () => {
+    expect(() => requiredCatalogJson(null)).toThrow("Catalogue entries must include data.");
+    expect(requiredCatalogJson({ id: "c1" })).toEqual({ id: "c1" });
+  });
+});
 
 describe("Cloud writes from local changes", () => {
   it("does nothing when only the signed-in view changes", () => {
