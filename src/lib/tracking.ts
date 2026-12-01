@@ -1,7 +1,7 @@
 import type { Booking } from './seed';
 
 export function canTrackBooking(b: Pick<Booking, 'status' | 'type' | 'videoUrl'>): boolean {
-  return !['completed', 'cancelled'].includes(b.status) && !(b.type === 'fitness' && b.videoUrl);
+  return !['completed', 'cancelled', 'missed'].includes(b.status) && !(b.type === 'fitness' && b.videoUrl);
 }
 export function locationFresh(locatedAt: string | null, now = Date.now()): boolean {
   if (!locatedAt) return false;

@@ -216,5 +216,5 @@ export const fmtWhen = (iso: string) =>
 
 export const STATUS_LABEL: Record<string, string> = {
   confirmed: "Confirmed", in_progress: "Being prepared", out_for_delivery: "Out for delivery",
-  completed: "Completed", cancelled: "Cancelled", pending_review: "Pharmacy reviewing",
+  completed: "Completed", cancelled: "Cancelled", pending_review: "Pharmacy reviewing", missed: "Not attended",
 };

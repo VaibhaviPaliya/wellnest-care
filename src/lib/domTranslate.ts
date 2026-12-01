@@ -49,7 +49,7 @@ export function createTranslator(dict: Record<string, string>) {
     if (hit !== undefined) return hit;
     for (const p of patterns) {
       const m = p.re.exec(s);
-      if (m) return p.names.reduce((out, name, i) => out.replace(`{${name}}`, m[i + 1]), p.out);
+      if (m) return p.names.reduce((out, name, i) => out.replace(`{${name}}`, translate(m[i + 1], 2) ?? m[i + 1]), p.out);
     }
     return undefined;
   };

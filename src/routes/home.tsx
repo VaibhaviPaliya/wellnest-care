@@ -5,6 +5,7 @@ import { useStore } from "@/lib/store";
 import { CONDITION_LABEL } from "@/lib/seed";
 import { useT } from "@/lib/i18n";
 import { localDate } from "@/lib/care";
+import { isClosed, shownStatus } from "@/lib/booking-rules";
 import { ExerciseProgress } from "@/components/ExerciseProgress";
 import { CarePlanCard } from "@/components/CarePlan";
 
@@ -33,7 +34,7 @@ function HomePage() {
   const { me, senior, db } = useStore();
   const { t } = useT();
   if (!me || !senior) return <NoSenior />;
-  const mine = db.bookings.filter((b) => b.seniorId === senior.id && !["completed", "cancelled"].includes(b.status)).sort((a, b) => a.when.localeCompare(b.when));
+  const mine = db.bookings.filter((b) => b.seniorId === senior.id && !isClosed({ status: shownStatus(b) })).sort((a, b) => a.when.localeCompare(b.when));
   const todayStr = new Date().toDateString();
   const today = mine.filter((b) => new Date(b.when).toDateString() === todayStr);
   const upcoming = mine.filter((b) => new Date(b.when).toDateString() !== todayStr);

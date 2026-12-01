@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { PageTitle, Shell, fmtWhen, STATUS_LABEL } from "@/components/Shell";
 import { AddressFields, PincodeChips } from "@/components/AddressFields";
 import { useStore } from "@/lib/store";
+import { isClosed, shownStatus } from "@/lib/booking-rules";
 import { EMPTY_ADDRESS, formatAddress, isPincode } from "@/lib/pincode";
 import { LICENCE_LABEL, PARTNER_LABEL, applicationProblem, listingStatus, type Listing, type PartnerApplication } from "@/lib/partners";
 import { TAG_LABEL, type Booking, type Coach, type DeliveryPartner, type Dish, type Kitchen, type PartnerType, type Pharmacy, type Therapist, type TherapyService } from "@/lib/seed";
@@ -369,8 +370,8 @@ function Orders({ listing, kind }: { listing: Listing; kind: PartnerType }) {
     return () => { clearInterval(clock); clearInterval(poll); };
   }, [refresh]);
   const orders = db.bookings.filter((b) => b.partnerId === listing.id).sort((x, y) => x.when.localeCompare(y.when));
-  const open = orders.filter((b) => !["completed", "cancelled"].includes(b.status));
-  const done = orders.filter((b) => ["completed", "cancelled"].includes(b.status)).reverse().slice(0, 10);
+  const open = orders.filter((b) => !isClosed({ status: shownStatus(b) }));
+  const done = orders.filter((b) => isClosed({ status: shownStatus(b) })).reverse().slice(0, 10);
   return (
     <section className="surface mt-6 p-5">
       <h2 className="text-lg font-bold">{visitor ? "Upcoming sessions" : "Orders"}</h2>
@@ -382,7 +383,16 @@ function Orders({ listing, kind }: { listing: Listing; kind: PartnerType }) {
       </ul>
       {done.length > 0 && (
         <details className="mt-4"><summary className="cursor-pointer font-semibold">Recent history</summary>
-          <ul className="mt-2 divide-y text-sm">{done.map((b) => <li key={b.id} className="py-2">{b.title} · {fmtWhen(b.when)} · {STATUS_LABEL[b.status]}{b.deliveryName ? ` · ${b.deliveryName}` : ""}</li>)}</ul>
+          <ul className="mt-2 divide-y text-sm">{done.map((b) => {
+            const s = shownStatus(b);
+            const canFix = s === "missed" && !b.noShowReportedAt && Date.now() - new Date(b.when).getTime() < 86400000;
+            return (
+              <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>{b.title} · {fmtWhen(b.when)} · <span className={s === "missed" ? "font-semibold text-destructive" : ""}>{STATUS_LABEL[s]}</span>{b.noShowReportedAt ? " · family reported a no-show" : ""}{b.deliveryName ? ` · ${b.deliveryName}` : ""}</span>
+                {canFix && <Button variant="care" size="care" className="btn btn-outline" onClick={() => void partnerStatus(b.id, "completed").then(() => { toast.success("Marked as held."); return refresh(); }).catch((e) => toast.error(e instanceof Error ? e.message : "Couldn’t update."))}>It took place — mark done</Button>}
+              </li>
+            );
+          })}</ul>
         </details>
       )}
     </section>

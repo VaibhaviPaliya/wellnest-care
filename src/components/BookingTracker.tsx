@@ -5,10 +5,11 @@ import { LiveMap, type MapPoint } from "./LiveMap";
 import { useStore } from "@/lib/store";
 import { distanceKm, etaMinutes, fresh, trackBooking, type Tracking } from "@/lib/riders";
 import type { Booking } from "@/lib/seed";
+import { isClosed, shownStatus } from "@/lib/booking-rules";
 
 /** Bookings that can be tracked: open deliveries, home-visit fitness sessions and therapy visits. */
 export const trackable = (b: Booking) =>
-  !["completed", "cancelled"].includes(b.status) && !(b.type === "fitness" && b.videoUrl);
+  !isClosed({ status: shownStatus(b) }) && !(b.type === "fitness" && b.videoUrl);
 
 /**
  * Live position of the rider (meals, medicines) or coach (home visits) with an arrival estimate.

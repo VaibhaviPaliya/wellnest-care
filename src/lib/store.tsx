@@ -459,7 +459,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setStatus: (id, s) => update((d) => {
       const b = d.bookings.find((x) => x.id === id);
       if (!b || !canAccessBooking(me, b) || !canTransition(b, s)) return d;
-      const label = { confirmed: "Confirmed", in_progress: "Being prepared", out_for_delivery: "Out for delivery", completed: "Completed", cancelled: "Cancelled", pending_review: "Pharmacy reviewing" }[s];
+      const label = { confirmed: "Confirmed", in_progress: "Being prepared", out_for_delivery: "Out for delivery", completed: "Completed", cancelled: "Cancelled", pending_review: "Pharmacy reviewing", missed: "Not attended" }[s];
       return { ...d, care: { ...d.care, subscriptions: d.care.subscriptions.map(sub => s === 'cancelled' && b.subscriptionId === sub.id && hasActiveSubscription(sub) ? { ...sub, remaining: Math.min(sub.sessions ?? EXERCISE_SUBSCRIPTION.sessions, sub.remaining + 1) } : sub) }, bookings: d.bookings.map((x) => (x.id === id ? { ...x, status: s } : x)), notices: notifyAll(d, b.seniorId, `${b.title}: ${label}`, b.deliveryName && ["out_for_delivery", "completed"].includes(s) ? `${b.deliveryName} · delivering from ${b.partnerName}` : `Update from ${b.partnerName}`, b.deliveryId && b.deliveryName ? { kind: "delivery", id: b.deliveryId, name: b.deliveryName } : b.type === "fitness" ? { kind: "coach", id: b.partnerId, name: b.partnerName } : undefined) };
     }),
     review: (id, r) => {
@@ -481,7 +481,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (kind !== "delivery" || next.delivery.find((x) => x.id === id)?.verified) return next;
         // An unverified rider is taken off every open order; each order moves to a verified rider if one exists.
         let bookings = next.bookings;
-        for (const b of bookings.filter((x) => x.deliveryId === id && !["completed", "cancelled"].includes(x.status))) {
+        for (const b of bookings.filter((x) => x.deliveryId === id && !["completed", "cancelled", "missed"].includes(x.status))) {
           const rider = assignDelivery(next.delivery, bookings);
           bookings = bookings.map((x) => (x.id === b.id ? { ...x, deliveryId: rider?.id, deliveryName: rider?.name } : x));
         }

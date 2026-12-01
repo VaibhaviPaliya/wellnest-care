@@ -83,7 +83,7 @@ export function bookingsStartingSoon(bookings: Booking[], alerted: string[], now
 
 /** Picks the verified delivery partner with the fewest active orders; unverified staff are never assigned. */
 export function assignDelivery(partners: DeliveryPartner[], bookings: Booking[]): DeliveryPartner | null {
-  const load = (id: string) => bookings.filter(b => b.deliveryId === id && !['completed', 'cancelled'].includes(b.status)).length;
+  const load = (id: string) => bookings.filter(b => b.deliveryId === id && !['completed', 'cancelled', 'missed'].includes(b.status)).length;
   return partners.filter(p => p.verified).sort((a, b) => load(a.id) - load(b.id) || a.id.localeCompare(b.id))[0] ?? null;
 }
 /** Coaches arrive 10 minutes early to set up a home visit. */

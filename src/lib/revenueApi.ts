@@ -5,7 +5,7 @@ import { SETTING_KEY } from "./revenue";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
-const friendly = (m: string) => (/does not exist|schema cache/i.test(m) ? "This needs the latest Cloud update (run the 0011 SQL)." : m);
+const friendly = (m: string) => (/does not exist|schema cache/i.test(m) ? "This needs the latest Cloud update (run the latest batch SQL)." : m);
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
   if (error) throw new Error(friendly(error.message));
@@ -40,3 +40,4 @@ export const markPayout = (ids: string[], ref: string, status: "paid" | "refunde
 export const setRouteAccount = (partnerId: string, account: string) => rpc("admin_set_route_account", { _partner: partnerId, _account: account });
 export const setSetting = (key: keyof Settings, value: number) => rpc("admin_set_setting", { _key: SETTING_KEY[key], _value: value });
 export const grantCarePlan = (seniorId: string, days: number) => rpc<string>("admin_grant_care_plan", { _senior: seniorId, _days: days });
+export const reportNoShow = (bookingId: string) => rpc("report_no_show", { _booking: bookingId });

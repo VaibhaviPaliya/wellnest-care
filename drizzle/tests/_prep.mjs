@@ -14,7 +14,7 @@ export async function prep(sql, data, senior, by, { keepAmount = false } = {}) {
   if (!keepAmount || out.amount === undefined) out.amount = q.amount;
   if (q.amount > 0 && out.amount === q.amount && !String(out.upiRef ?? '').startsWith('pay_')) {
     const pid = 'pay_t' + Math.random().toString(36).slice(2, 12);
-    await sql`insert into payments (id, user_id, kind, amount, partner_id, verified) values (${pid}, ${by}, 'booking', ${q.amount}, ${data.partnerId}, true)`;
+    await sql`insert into payments (id, user_id, kind, amount, partner_id, payout, verified) values (${pid}, ${by}, 'booking', ${q.amount}, ${data.partnerId}, 'due', true)`;
     out.upiRef = pid;
   }
   return out;

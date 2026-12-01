@@ -91,9 +91,11 @@ export interface DeliveryPartner {
 export type PartnerKind = "coach" | "kitchen" | "pharmacy" | "delivery" | "therapist";
 export interface Medicine { id: string; name: string; dose: string; price: number; }
 
-export type Status = "confirmed" | "in_progress" | "out_for_delivery" | "completed" | "cancelled" | "pending_review";
+export type Status = "confirmed" | "in_progress" | "out_for_delivery" | "completed" | "cancelled" | "pending_review" | "missed";
 export interface Booking {
   id: string; type: "fitness" | "meal" | "medicine" | "therapy"; seniorId: string; bookedBy: string;
+  /** Set by the server: a session never started ("Not attended"), the family's no-show report, or closed automatically. */
+  missedAt?: string; noShowReportedAt?: string; autoCompleted?: boolean;
   /** Set by the server when a coach or therapist starts travelling to a home visit. */
   tripStartedAt?: string;
   /** Therapy: the chosen service, and the safety confirmation for seniors with heart/BP conditions or limited mobility. */

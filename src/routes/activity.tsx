@@ -11,7 +11,8 @@ import { arrivalWindow } from '@/lib/care';
 
 const clock = (d: Date) => d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 import type { Booking, Status } from "@/lib/seed";
-import { FLOW, canCancel } from "@/lib/booking-rules";
+import { FLOW, canCancel, canReportNoShow, isClosed, shownStatus } from "@/lib/booking-rules";
+import { reportNoShow } from "@/lib/revenueApi";
 import { BookingTracker } from '@/components/BookingTracker';
 import { useT } from "@/lib/i18n";
 
@@ -37,7 +38,7 @@ function Activity() {
   const [tab, setTab] = useState<"active" | "past">("active");
   if (!senior) return null;
   const all = db.bookings.filter((b) => b.seniorId === senior.id);
-  const list = all.filter((b) => (tab === "active" ? !["completed", "cancelled"].includes(b.status) : ["completed", "cancelled"].includes(b.status)));
+  const list = all.filter((b) => (tab === "active" ? !isClosed({ status: shownStatus(b) }) : isClosed({ status: shownStatus(b) })));
   return (
     <>
       <PageTitle title="Bookings & Orders" sub={t("For {name}", { name: senior.name })} />
@@ -54,10 +55,19 @@ function Activity() {
 }
 
 function BookingCard({ b }: { b: Booking }) {
-  const { setStatus, db, me, cloud } = useStore();
+  const { setStatus, db, me, cloud, refresh } = useStore();
   const { t } = useT();
   const steps = FLOW[b.type];
-  const idx = steps.indexOf(b.status);
+  const status = shownStatus(b);
+  const missed = status === "missed";
+  const idx = steps.indexOf(status);
+  const [reporting, setReporting] = useState(false);
+  const report = async () => {
+    setReporting(true);
+    try { await reportNoShow(b.id); toast.success("Reported. WellNest will refund this session."); await refresh(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Couldn’t send the report."); }
+    finally { setReporting(false); }
+  };
   const Icon = ICON[b.type];
   const by = db.users.find((u) => u.id === b.bookedBy);
   return (
@@ -69,24 +79,38 @@ function BookingCard({ b }: { b: Booking }) {
           <p className="text-muted-foreground">{b.partnerName} · {fmtWhen(b.when)}</p>
           <p className="text-muted-foreground">{b.subscriptionId ? 'Subscription credit' : `₹${b.amount} paid · ${b.upiRef}`} · booked by {by?.id === me?.id ? "you" : by?.name}</p>
           {b.tripStartedAt && b.status === "confirmed" && <p className="mt-1 font-bold text-primary">{b.partnerName} is on the way — follow them live below.</p>}
-          {(b.type === "fitness" || b.type === "therapy") && !b.videoUrl && b.status !== "cancelled" && <p className="mt-1 font-bold">{t(b.type === "therapy" ? "Therapist arrives {from}–{to}" : "Coach arrives {from}–{to}", { from: clock(arrivalWindow(b).from), to: clock(arrivalWindow(b).to) })}</p>}
+          {(b.type === "fitness" || b.type === "therapy") && !b.videoUrl && !isClosed({ status }) && <p className="mt-1 font-bold">{t(b.type === "therapy" ? "Therapist arrives {from}–{to}" : "Coach arrives {from}–{to}", { from: clock(arrivalWindow(b).from), to: clock(arrivalWindow(b).to) })}</p>}
           {b.deliveryId && b.deliveryName && (
             <p className="mt-2 flex items-center gap-2"><PartnerAvatar kind="delivery" id={b.deliveryId} name={b.deliveryName} size={36} /><span><strong>{b.deliveryName}</strong> · {t("verified delivery partner")}{b.status !== "completed" && b.status !== "cancelled" ? ` · ${t("arrives around {time}", { time: clock(new Date(b.when)) })}` : ""}</span></p>
           )}
           {b.items?.length ? <p className="mt-1">{b.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p> : <p className="mt-1">{b.detail}</p>}
         </div>
-        <span className="flex flex-col items-end gap-1"><span className="tag">{t(STATUS_LABEL[b.status])}</span>{!b.subscriptionId && b.status !== "cancelled" && <span className="tag bg-success text-success-foreground">{t("Paid")}</span>}</span>
+        <span className="flex flex-col items-end gap-1"><span className={`tag ${missed ? "bg-red-100 text-red-800" : ""}`}>{t(STATUS_LABEL[status])}</span>{!b.subscriptionId && b.status !== "cancelled" && <span className="tag bg-success text-success-foreground">{t("Paid")}</span>}</span>
       </div>
-      {b.videoUrl && b.status !== "cancelled" && <a href={b.videoUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-4">Join online class</a>}
+      {b.videoUrl && !isClosed({ status }) && <a href={b.videoUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-4">Join online class</a>}
       {b.prescriptionData && <a href={b.prescriptionData} download={b.prescription} className="mt-3 inline-block text-primary underline">View prescription: {b.prescription}</a>}
       <BookingTracker booking={b} />
 
-      {b.status !== "cancelled" && (
+      {missed && (
+        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm">
+          <p className="font-semibold text-red-800">This session was never started, so it’s marked as not attended.</p>
+          {b.noShowReportedAt ? <p className="mt-1">You reported that {b.partnerName} didn’t come. WellNest will refund it{b.subscriptionId ? " (the pack credit has been returned)" : ""}.</p>
+            : canReportNoShow(b) && cloud ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span>Did {b.partnerName} not come or not start the class?</span>
+                <Button variant="care" size="care" className="btn btn-outline bg-card" disabled={reporting} onClick={() => void report()}>Report — {b.type === "therapy" ? "therapist" : "coach"} didn’t come</Button>
+              </div>
+            ) : null}
+          <p className="mt-1 text-muted-foreground">If the session did take place, the {b.type === "therapy" ? "therapist" : "coach"} can mark it done within a day.</p>
+        </div>
+      )}
+
+      {status !== "cancelled" && !missed && (
         <ol className="mt-4 flex items-center gap-1" aria-label="Progress">
           {steps.map((s, i) => (
             <li key={s} className="flex flex-1 flex-col items-center gap-1 text-center text-sm">
               <span className={`h-2.5 w-full rounded-full ${i <= idx ? "bg-success" : "bg-muted"}`} />
-              <span className={i <= idx ? "font-bold" : "text-muted-foreground"}>{b.type === 'fitness' && s === 'in_progress' ? 'Session started' : STATUS_LABEL[s]}</span>
+              <span className={i <= idx ? "font-bold" : "text-muted-foreground"}>{(b.type === 'fitness' || b.type === 'therapy') && s === 'in_progress' ? 'Session started' : STATUS_LABEL[s]}</span>
             </li>
           ))}
         </ol>
@@ -100,7 +124,7 @@ function BookingCard({ b }: { b: Booking }) {
       )}
       {idx >= 0 && idx < steps.length - 1 && !canCancel(b) && <p className="mt-2 text-sm text-muted-foreground">Cancellation closes 2 hours before the scheduled time.</p>}
 
-      {b.status === "completed" && <ReviewForm b={b} />}
+      {status === "completed" && <ReviewForm b={b} />}
     </li>
   );
 }
