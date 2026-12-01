@@ -1,20 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const PHONE_EMAIL = /@phone\.wellnest\.app$/i;
+const contactOf = async (userId: string) => (await import("./account.server")).contactOf(userId);
 const mask = (p: string) => `+91 ${p.slice(0, 2)}xxxxx${p.slice(-3)}`;
-
-/** Where the caller's delete-account code goes: their verified mobile (SMS), else their real email. Read on the server. */
-async function contactOf(userId: string): Promise<{ phone: string; email?: undefined } | { email: string; phone?: undefined }> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: prof } = await supabaseAdmin.from("profiles").select("phone").eq("id", userId).maybeSingle();
-  const phone = String(prof?.phone ?? "");
-  if (/^[6-9]\d{9}$/.test(phone)) return { phone };
-  const { data } = await supabaseAdmin.auth.admin.getUserById(userId);
-  const email = data.user?.email ?? "";
-  if (email && !PHONE_EMAIL.test(email)) return { email };
-  throw new Error("Add a mobile number to your profile first, so we can send you a code.");
-}
 
 /** Step 1 of deleting an account: sends a one-time code by SMS (or email when there's no mobile number). */
 export const sendDeleteCode = createServerFn({ method: "POST" })
