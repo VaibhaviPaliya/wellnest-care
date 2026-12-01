@@ -9,7 +9,7 @@ import { BadgeCheck, Bike, HeartHandshake, Store, Users } from "lucide-react";
 import { Logo } from "@/components/Shell";
 import { useStore, markSignInStarted } from "@/lib/store";
 import { supabase } from "@/integrations/supabase/client";
-import { DEMO_OTP, type HealthProfile, type Role } from "@/lib/seed";
+import type { HealthProfile, Role } from "@/lib/seed";
 import { isPhoneEmail } from "@/lib/cloud";
 import { continueWithGoogle, googleReturnError } from "@/lib/google";
 import { GoogleButton } from "@/components/GoogleButton";
@@ -48,7 +48,7 @@ function Login() {
   const [age, setAge] = useState("");
   const [city, setCity] = useState("");
   const [role, setRole] = useState<Role>("senior");
-  const [smsMode, setSmsMode] = useState<"sms" | "demo">("demo");
+  const [smsMode, setSmsMode] = useState<"sms">("sms");
   const [otpRef, setOtpRef] = useState<string | undefined>(); // provider's verification reference, signed by the server
   const [verifiedPhone, setVerifiedPhone] = useState(""); // email / Google sign-ups verify a mobile on the details step
   const resend = useCountdown();
@@ -79,7 +79,7 @@ function Login() {
     try {
       const { mode, ref, resendAfter } = await sendPhoneOtp({ data: { phone } });
       setSmsMode(mode); setOtpRef(ref);
-      toast.success(mode === "sms" ? `We've texted a 6-digit code to ${target}.` : `Demo mode — SMS isn't set up yet. Use code ${DEMO_OTP}.`);
+      toast.success(`We've texted a 6-digit code to ${target}.`);
       resend.start(resendAfter);
       setOtp("");
       setStep("otp");
@@ -176,7 +176,7 @@ function Login() {
             <>
               <label htmlFor="otp" className="mb-2 block text-base font-bold">Enter the 6-digit code sent to {target}</label>
               <input id="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus className="field text-center text-3xl tracking-[0.5em]" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} />
-              <p className="mt-2 text-muted-foreground">{method === "email" ? "Enter the code from your email. If it shows a sign-in link instead, just tap that link." : smsMode === "sms" ? "Check your SMS messages for the 6-digit code." : <>Demo mode — use <strong>{DEMO_OTP}</strong></>}</p>
+              <p className="mt-2 text-muted-foreground">{method === "email" ? "Enter the code from your email. If it shows a sign-in link instead, just tap that link." : "Check your SMS messages for the 6-digit code."}</p>
               {method === "phone" && (
                 <p className="mt-1 text-sm">{resend.left > 0 ? <span className="text-muted-foreground">Didn't get it? Resend in {resend.left}s</span> : <button type="button" className="font-semibold text-primary underline-offset-4 hover:underline" disabled={busy} onClick={() => void sendOtp()}>Resend code</button>}</p>
               )}

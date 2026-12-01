@@ -6,7 +6,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 }));
 
 const load = async () => { vi.resetModules(); return import("./otp.server"); };
-const KEYS = ["ALLOW_DEMO_OTP", "TWILIO_ACCOUNT_SID", "TWILIO_VERIFY_SERVICE_SID", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET", "TWILIO_AUTH_TOKEN", "MESSAGECENTRAL_CUSTOMER_ID", "MESSAGECENTRAL_PASSWORD", "MESSAGECENTRAL_EMAIL"];
+const KEYS = ["TWILIO_ACCOUNT_SID", "TWILIO_VERIFY_SERVICE_SID", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET", "TWILIO_AUTH_TOKEN", "MESSAGECENTRAL_CUSTOMER_ID", "MESSAGECENTRAL_PASSWORD", "MESSAGECENTRAL_EMAIL"];
 
 describe("SMS codes via Twilio Verify", () => {
   let calls: { url: string; init: RequestInit }[] = [];
@@ -21,15 +21,6 @@ describe("SMS codes via Twilio Verify", () => {
     const otp = await load();
     await expect(otp.startPhoneVerification("9876500002")).rejects.toThrow(/aren't set up/);
     expect(await otp.checkPhoneCode("9876500002", "123456")).toBe(false);
-    expect(calls).toHaveLength(0);
-  });
-
-  it("uses demo mode only when it is switched on explicitly", async () => {
-    process.env["ALLOW_DEMO_OTP"] = "true";
-    const otp = await load();
-    expect((await otp.startPhoneVerification("9876500002")).mode).toBe("demo");
-    expect(await otp.checkPhoneCode("9876500002", "123456")).toBe(true);
-    expect(await otp.checkPhoneCode("9876500002", "111111")).toBe(false);
     expect(calls).toHaveLength(0);
   });
 

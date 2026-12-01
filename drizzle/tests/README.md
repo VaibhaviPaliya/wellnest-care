@@ -20,4 +20,4 @@ PGDATABASE=wellnest_rls_test node drizzle/tests/riders.test.mjs     # 67 rider, 
 PGDATABASE=wellnest_rls_test node drizzle/tests/phone.test.mjs      # 7 verified-mobile + secrets checks (after 0005)
 ```
 
-Batch suites (run after their migration): plans.test.mjs (0006), reviews.test.mjs (0007), packs.test.mjs (0008), therapists.test.mjs (0009), alerts.test.mjs (0010), revenue.test.mjs (0011), missed.test.mjs (0012), security.test.mjs (0013). Older suites use _prep.mjs so they also pass once 0011 is installed
+Batch suites (run after their migration): plans.test.mjs (0006), reviews.test.mjs (0007), packs.test.mjs (0008), therapists.test.mjs (0009), alerts.test.mjs (0010), revenue.test.mjs (0011), missed.test.mjs (0012), security.test.mjs (0013), round2.test.mjs (0015). Older suites use _prep.mjs so they also pass once 0011 is installed

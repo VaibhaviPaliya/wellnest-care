@@ -24,7 +24,7 @@ function checkSpec(input: unknown): PaymentSpec {
 /**
  * Step 1 of every payment: the server prices it (catalogue + settings), creates the Razorpay order for exactly
  * that amount and, when the partner has a Razorpay Route linked account, attaches their share as a transfer.
- * Returns orderId null when the Razorpay secret isn't stored yet (test fallback).
+ * Refuses when the Razorpay secret isn't stored (no unverified payments).
  */
 export const startPayment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -35,7 +35,7 @@ export const startPayment = createServerFn({ method: "POST" })
     const exp = await expectedFor(data.spec, context.supabase);
     if (exp.amount < 1) throw new Error("There is nothing to pay for this booking.");
     const secret = await getRazorpaySecret();
-    if (!secret) return { orderId: null as string | null, amount: exp.amount };
+    if (!secret) throw new Error("Online payments aren't set up yet. Please contact WellNest support.");
     const receipt = `wn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     let orderId: string | null = null;
     let routed = false;
@@ -80,8 +80,9 @@ export const confirmPayment = createServerFn({ method: "POST" })
     if (used) throw new Error("This payment has already been used.");
 
     const secret = await getRazorpaySecret();
+    if (!secret) throw new Error("Online payments aren't set up yet. Please contact WellNest support.");
     let verified = false, routed = false;
-    if (secret) {
+    {
       if (!data.orderId || !data.signature || !(await signatureMatches(secret, data.orderId, data.paymentId, data.signature))) throw new Error("Payment could not be verified.");
       const { data: order } = await admin.from("payment_orders").select("*").eq("order_id", data.orderId).maybeSingle();
       if (!order || order.user_id !== context.userId || order.kind !== spec.kind || order.amount !== exp.amount) throw new Error("This payment doesn't match the order. Please contact support with your payment reference.");

@@ -50,7 +50,7 @@ ok((await as(K, t => t`update bookings set data = data || '{"status":"cancelled"
 ok(!(await as(O, t => t`select report_no_show('past')`)).ok, 'other seniors cannot report it');
 ok(!(await as(K, t => t`select report_no_show('soon')`)).ok, 'only missed sessions can be reported');
 ok((await as(A, t => t`select report_no_show('past')`)).ok, 'family reports the coach did not come');
-ok((await sql`select payout from payments where booking_id = 'past'`)[0].payout === 'refund_due', 'the payment becomes refund due');
+ok(['refund_due', 'disputed'].includes((await sql`select payout from payments where booking_id = 'past'`)[0].payout), 'the payment is held for a refund decision (0015: a dispute the admin decides)');
 ok(!(await as(A, t => t`select report_no_show('past')`)).ok, 'only once');
 ok(!(await as(C, t => t`select partner_update_status('past', 'completed')`)).ok, 'the coach cannot overrule a no-show report');
 await book('past2', -3);

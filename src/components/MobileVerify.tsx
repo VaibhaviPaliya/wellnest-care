@@ -26,7 +26,7 @@ export function MobileVerify({ current, onVerified, label = "Mobile number" }: {
   const [editing, setEditing] = useState(!current);
   const [phone, setPhone] = useState(current ?? "");
   const [code, setCode] = useState("");
-  const [sent, setSent] = useState<"sms" | "demo" | null>(null);
+  const [sent, setSent] = useState<"sms" | null>(null);
   const [ref, setRef] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const timer = useCountdown();
@@ -38,7 +38,7 @@ export function MobileVerify({ current, onVerified, label = "Mobile number" }: {
       const r = await sendPhoneOtp({ data: { phone } });
       setSent(r.mode); setRef(r.ref); setCode(""); timer.start(r.resendAfter);
       const mode = r.mode;
-      toast.success(mode === "sms" ? `We've texted a 6-digit code to +91 ${phone}.` : "Demo mode — SMS isn't set up yet. Use code 123456.");
+      toast.success(`We've texted a 6-digit code to +91 ${phone}.`); void mode;
     } catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't send the code."); }
     finally { setBusy(false); }
   };
@@ -84,7 +84,6 @@ export function MobileVerify({ current, onVerified, label = "Mobile number" }: {
             <button type="button" className="btn btn-primary shrink-0" disabled={busy || code.length !== 6} onClick={() => void verify()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Verify"}</button>
           </div>
           <p className="mt-1 flex flex-wrap gap-x-4 text-xs text-muted-foreground">
-            {sent === "demo" && <span>Demo code: <strong>123456</strong></span>}
             {timer.left > 0 ? <span>Resend in {timer.left}s</span> : <button type="button" className="font-semibold text-primary" onClick={() => void send()}>Resend code</button>}
             <button type="button" className="font-semibold text-primary" onClick={() => { setSent(null); setCode(""); }}>Change number</button>
           </p>

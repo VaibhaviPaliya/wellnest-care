@@ -96,6 +96,8 @@ export interface Booking {
   id: string; type: "fitness" | "meal" | "medicine" | "therapy"; seniorId: string; bookedBy: string;
   /** Set by the server: a session never started ("Not attended"), the family's no-show report, or closed automatically. */
   missedAt?: string; noShowReportedAt?: string; autoCompleted?: boolean;
+  /** Admin's decision on a no-show report. */
+  noShowDecision?: "refund" | "partner_paid";
   /** Set by the server when a coach or therapist starts travelling to a home visit. */
   tripStartedAt?: string;
   /** Therapy: the chosen service, and the safety confirmation for seniors with heart/BP conditions or limited mobility. */
@@ -264,4 +266,3 @@ export const seedNotices: Notice[] = [
   { id: "n2", userId: "u-senior-1", title: "Lunch ordered by Arjun", body: "Arjun ordered lunch from HeartSmart for tomorrow 1:00 PM. Delivery by Prakash Gowda.", at: d(0, 8), read: false, who: { kind: "delivery", id: "dp3", name: "Prakash Gowda" } },
 ];
 
-export const DEMO_OTP = "123456";

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Link2, UserRound } from "lucide-react";
 import { PageTitle, Shell } from "@/components/Shell";
 import { useStore } from "@/lib/store";
-import { CONDITION_LABEL, DEMO_OTP } from "@/lib/seed";
+import { CONDITION_LABEL } from "@/lib/seed";
 import { sendLinkCode } from "@/lib/family.functions";
 import { useCountdown } from "@/components/MobileVerify";
 import { addressOf } from "@/lib/pincode";
@@ -29,7 +29,7 @@ function Family() {
   const { db, me, senior, linkSenior, setActiveSenior, saveHealth, cloud } = useStore();
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
-  const [sent, setSent] = useState<{ mode: "sms" | "demo"; ref?: string } | null>(null);
+  const [sent, setSent] = useState<{ mode: "sms"; ref?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const timer = useCountdown();
   const [editing, setEditing] = useState(false);
@@ -38,14 +38,14 @@ function Family() {
   const send = async () => {
     setBusy(true);
     try {
-      const r = cloud ? await sendLinkCode({ data: { phone } }) : { mode: "demo" as const, ref: undefined, resendAfter: 30 };
+      if (!cloud) throw new Error("Please sign in again to link a senior.");
+      const r = await sendLinkCode({ data: { phone } });
       setSent({ mode: r.mode, ref: r.ref }); setOtp(""); timer.start(r.resendAfter);
-      toast.success(r.mode === "sms" ? `Code sent by SMS to +91 ${phone}. Ask them to read it out to you.` : `Demo mode — use code ${DEMO_OTP}.`);
+      toast.success(`Code sent by SMS to +91 ${phone}. Ask them to read it out to you.`);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't send the code."); }
     finally { setBusy(false); }
   };
   const link = async () => {
-    if (!cloud && otp !== DEMO_OTP) return toast.error("That code is not correct.");
     setBusy(true);
     const err = await linkSenior(phone, otp, sent?.ref);
     setBusy(false);
@@ -73,7 +73,7 @@ function Family() {
         <label htmlFor="sp" className="mb-1 mt-4 block font-bold">Senior’s mobile number</label>
         <input id="sp" className="field" inputMode="numeric" maxLength={10} value={phone} onChange={(e) => { setPhone(e.target.value.replace(/\D/g, "")); setSent(null); setOtp(""); }} />
         {sent && (<>
-          <label htmlFor="so" className="mb-1 mt-4 block font-bold">Code from their phone{sent.mode === "demo" ? ` (demo: ${DEMO_OTP})` : ""}</label>
+          <label htmlFor="so" className="mb-1 mt-4 block font-bold">Code from their phone</label>
           <input id="so" className="field" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} />
           <p className="mt-1 text-sm">{timer.left > 0 ? <span className="text-muted-foreground">Resend in {timer.left}s</span> : <button type="button" className="font-semibold text-primary underline" disabled={busy} onClick={() => void send()}>Resend code</button>}</p>
         </>)}

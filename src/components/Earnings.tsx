@@ -6,7 +6,7 @@ import { useStore } from "@/lib/store";
 import { fmtWhen } from "@/components/Shell";
 import type { Settings } from "@/lib/revenue";
 import {
-  PAYOUT_LABEL, allPayments, grantCarePlan, markPayout, myEarnings, openPayouts, routeAccounts, setRouteAccount, setSetting,
+  PAYOUT_LABEL, allPayments, grantCarePlan, markPayout, myEarnings, openPayouts, resolveNoShow, routeAccounts, setRouteAccount, setSetting,
   type Earning, type PaymentRow,
 } from "@/lib/revenueApi";
 
@@ -108,6 +108,10 @@ export function AdminRevenue() {
     try { const n = await markPayout(ids, refs[key] ?? "", status); toast.success(`${n} payment${n === 1 ? "" : "s"} marked ${status}.`); await load(); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't save."); }
   };
+  const decide = async (bookingId: string, refund: boolean) => {
+    try { await resolveNoShow(bookingId, refund); toast.success(refund ? "Refund approved — it’s now under Refunds due." : "Report closed — the partner will be paid."); await refresh(); await load(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Couldn’t save."); }
+  };
   const saveSettings = async () => {
     try {
       for (const [k] of SETTING_FIELDS) if (form[k] !== db.settings[k]) await setSetting(k, form[k]);
@@ -128,6 +132,21 @@ export function AdminRevenue() {
           <Stat label="Per paying family" value={families ? rs(Math.round((plans + commission + delivery) / families)) : "—"} note={`${families} famil${families === 1 ? "y" : "ies"}`} />
         </div>
         {(month ?? []).some((r) => !r.verified) && <p className="mt-2 text-sm text-amber-700">Some payments are unverified because the Razorpay secret isn’t stored — check them in the Razorpay dashboard.</p>}
+      </section>
+
+      <section className="surface p-5">
+        <h2 className="text-lg font-bold">No-show reports</h2>
+        <p className="text-sm text-muted-foreground">The family says the coach or therapist didn’t come. Ask the partner, then decide. The payment is on hold until you do.</p>
+        <ul className="mt-3 divide-y">
+          {db.bookings.filter((b) => b.noShowReportedAt && !b.noShowDecision).map((b) => (
+            <li key={b.id} className="flex flex-wrap items-center gap-3 py-3">
+              <span className="min-w-0 flex-1 basis-56">{fmtWhen(b.when)} · <strong>{b.title}</strong> · {b.partnerName} · {b.subscriptionId ? "pack credit" : rs(b.amount)} · reported {fmtWhen(b.noShowReportedAt!)}</span>
+              <Button variant="care" size="care" className="btn btn-primary" onClick={() => void decide(b.id, true)}>Refund the family</Button>
+              <Button variant="care" size="care" className="btn btn-outline" onClick={() => void decide(b.id, false)}>It took place — pay partner</Button>
+            </li>
+          ))}
+          {!db.bookings.some((b) => b.noShowReportedAt && !b.noShowDecision) && <li className="py-3 text-muted-foreground">No reports waiting.</li>}
+        </ul>
       </section>
 
       <section className="surface p-5">

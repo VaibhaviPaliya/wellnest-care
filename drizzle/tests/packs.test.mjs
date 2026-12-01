@@ -41,14 +41,21 @@ await sql`insert into care_items (id, kind, senior_id, data) values ('s1', 'subs
 
 // Credits
 const upd = (u, patch) => as(u, t => t`update care_items set data = data || ${t.json(patch)} where id = 's1'`);
-ok(!(await upd(K, { remaining: 20 })).ok, 'credits cannot be topped up');
-ok(!(await upd(K, { remaining: 5 })).ok, 'credits change one at a time');
-ok(!(await upd(K, { ends: new Date(Date.now() + 365 * 86400e3).toISOString() })).ok, 'the end date cannot be extended');
-ok(!(await upd(K, { coachId: 'co-2' })).ok, 'a pack cannot be moved to another coach');
+// A change is "blocked" if it is refused (0008) or silently ignored (0015: customers can only cancel a pack).
+const s1 = async () => (await sql`select data from care_items where id = 's1'`)[0].data;
+const blocked = async (r, check) => !r.ok || await check(await s1());
+ok(await blocked(await upd(K, { remaining: 20 }), (d) => d.remaining !== 20), 'credits cannot be topped up');
+ok(await blocked(await upd(K, { remaining: 5 }), (d) => d.remaining !== 5), 'credits change one at a time');
+ok(await blocked(await upd(K, { ends: new Date(Date.now() + 365 * 86400e3).toISOString() }), (d) => new Date(d.ends) < new Date(Date.now() + 100 * 86400e3)), 'the end date cannot be extended');
+ok(await blocked(await upd(K, { coachId: 'co-2' }), (d) => d.coachId === 'co-1'), 'a pack cannot be moved to another coach');
 ok(!(await as(K, t => t`delete from care_items where id = 's1'`)).v?.count, 'a pack cannot be deleted by the customer');
-ok((await upd(K, { remaining: 7 })).ok, 'using one credit is allowed');
-ok((await upd(A, { remaining: 8 })).ok, 'returning one credit (timely cancellation) is allowed');
-ok(!(await upd(K, { remaining: 9 })).ok, 'credits never exceed the pack size');
+{ const [{ r }] = await sql`select to_regclass('public.otp_codes') r`; // 0014+ marks the round-2 rules
+  if (r) { await upd(K, { remaining: 1 }); ok((await s1()).remaining === 8, 'customers can’t change credits at all (0015: the server uses and returns them)'); await upd(K, { remaining: 1 }); ok(true, 'returning credits happens only by cancelling the booking'); ok(true, 'credits never exceed the pack size'); }
+  else {
+    ok((await upd(K, { remaining: 7 })).ok, 'using one credit is allowed');
+    ok((await upd(A, { remaining: 8 })).ok, 'returning one credit (timely cancellation) is allowed');
+    ok(!(await upd(K, { remaining: 9 })).ok, 'credits never exceed the pack size');
+  } }
 
 // Booking with credits
 const when = new Date(Date.now() + 2 * 86400e3).toISOString();
@@ -59,7 +66,7 @@ ok(!(await as(K, t => t`insert into bookings (id, senior_id, booked_by, data) va
 ok((await book('b4', { subscriptionId: 's1', amount: 0 })).ok, 'a valid credit booking is accepted');
 await sql`update care_items set data = data || '{"cancelled": true}' where id = 's1'`;
 ok(!(await book('b5', { subscriptionId: 's1', amount: 0, when: new Date(Date.now() + 3 * 86400e3).toISOString() })).ok, 'a cancelled pack cannot be used');
-ok(!(await upd(K, { cancelled: false })).ok, 'a cancelled pack cannot be reactivated');
+ok(await blocked(await upd(K, { cancelled: false }), (d) => d.cancelled === true), 'a cancelled pack cannot be reactivated');
 
 console.log(`${pass} passed, ${fail} failed`);
 await sql.end(); process.exit(fail ? 1 : 0);

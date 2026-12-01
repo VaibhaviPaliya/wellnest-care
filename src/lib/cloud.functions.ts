@@ -2,13 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { phoneEmail, isPhoneEmail } from "./cloud";
 
 /**
- * Mobile sign-in. The code is checked by the SMS provider when set up (otp.server.ts); before that, and for the
- * shared demo accounts, the demo code 123456 works. Every phone
- * user becomes a real Lovable Cloud account so their data is protected by row-level security.
- * The server checks the demo code, finds or creates the account for that number, makes sure the shared
- * demo data exists, and returns a one-time sign-in token that the browser exchanges for a session.
+ * Mobile sign-in. The SMS code is checked on the server by the SMS provider (otp.server.ts); there is no demo or
+ * shared code. Every phone user is a real Lovable Cloud account, so their data is protected by row-level security.
+ * Finds or creates the account for that number and returns a one-time sign-in token the browser exchanges for a session.
  */
-export const demoPhoneSignIn = createServerFn({ method: "POST" })
+export const phoneCodeSignIn = createServerFn({ method: "POST" })
   .validator((input: { phone: string; code: string; ref?: string }) => {
     if (!input || !/^\d{10}$/.test(String(input.phone))) throw new Error("Please enter a 10-digit mobile number.");
     if (!/^[6-9]\d{9}$/.test(String(input.phone))) throw new Error("Please enter a valid Indian mobile number.");
@@ -16,19 +14,16 @@ export const demoPhoneSignIn = createServerFn({ method: "POST" })
     return { phone: String(input.phone), code: String(input.code), ref: input.ref ? String(input.ref).slice(0, 200) : undefined };
   })
   .handler(async ({ data }) => {
-    // Real SMS (Twilio Verify) when configured; otherwise, and for the shared demo accounts, the demo code.
     const { checkPhoneCode } = await import("./otp.server");
     if (!(await checkPhoneCode(data.phone, data.code, data.ref))) throw new Error("That code is not correct or has expired. Request a new one if needed.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { ensureDemoData } = await import("./cloud.server");
-    await ensureDemoData(supabaseAdmin);
 
     const email = phoneEmail(data.phone);
     const { data: existing } = await supabaseAdmin.from("profiles").select("id").eq("phone", data.phone).maybeSingle();
     let isNew = false;
     if (existing) {
       const { data: u } = await supabaseAdmin.auth.admin.getUserById(existing.id);
-      // A number saved on an email account must not open that account with the demo code.
+      // A number saved on an email account must not open that account by SMS.
       if (!u.user?.email || !isPhoneEmail(u.user.email)) throw new Error("This number belongs to an email account. Please sign in with email.");
     } else {
       const { data: created, error } = await supabaseAdmin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { phone: data.phone } });

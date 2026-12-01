@@ -40,7 +40,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     removeChannel: async () => {},
   },
 }));
-vi.mock("./cloud.functions", () => ({ demoPhoneSignIn: async () => ({ tokenHash: "t", isNew: false }) }));
+vi.mock("./cloud.functions", () => ({ phoneCodeSignIn: async () => ({ tokenHash: "t", isNew: false }) }));
 
 const { StoreProvider, useStore, resetSignInMarkers, RETURNING_FROM_SIGN_IN } = await import("./store");
 

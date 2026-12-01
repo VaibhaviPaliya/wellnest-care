@@ -9,7 +9,6 @@ import { BrandMark } from "@/components/BrandMark";
 import { LangToggle, useT } from "@/lib/i18n";
 import type { Role } from "@/lib/seed";
 import { HIDDEN_METHODS, RAZORPAY_KEY_ID, RAZORPAY_TEST_MODE, loadRazorpay, toPaise, type PaymentSpec } from "@/lib/payments";
-import { createPaymentOrder, verifyPayment } from "@/lib/payments.functions";
 import { confirmPayment, startPayment } from "@/lib/money.functions";
 import { activeCarePlan } from "@/lib/revenue";
 
@@ -146,7 +145,9 @@ export function UpiCheckout({ open, amount, title, spec, onClose, onPaid, onDone
     }
     setStage("preparing");
     try {
-      const [, order] = await Promise.all([loadRazorpay(), serverPriced ? startPayment({ data: { spec } }) : createPaymentOrder({ data: { amount, purpose: title } }).then((o) => ({ ...o, amount }))]);
+      // Signed in to Cloud, the server sets the price and creates the order; the browser never decides an amount.
+      // (Without Cloud — the offline demo only — Razorpay's test checkout opens with no server order.)
+      const [, order] = await Promise.all([loadRazorpay(), serverPriced ? startPayment({ data: { spec } }) : Promise.resolve({ orderId: null as string | null, amount })]);
       if (order.amount !== amount) throw new Error(`The price is now ₹${order.amount}. Please check your order and try again.`);
       const Razorpay = window.Razorpay;
       if (!Razorpay) throw new Error("Razorpay did not load.");
@@ -163,10 +164,8 @@ export function UpiCheckout({ open, amount, title, spec, onClose, onPaid, onDone
           try {
             if (serverPriced) {
               await confirmPayment({ data: { spec, paymentId: r.razorpay_payment_id, ...(r.razorpay_order_id && r.razorpay_signature ? { orderId: r.razorpay_order_id, signature: r.razorpay_signature } : {}) } });
-            } else if (order.orderId) {
-              if (!r.razorpay_order_id || !r.razorpay_signature) throw new Error("Payment details are incomplete.");
-              const { ok } = await verifyPayment({ data: { orderId: r.razorpay_order_id, paymentId: r.razorpay_payment_id, signature: r.razorpay_signature } });
-              if (!ok) throw new Error("Payment could not be verified.");
+            } else if (cloud) {
+              throw new Error("This payment couldn't be checked. Please try again.");
             }
             await save(r.razorpay_payment_id, r.razorpay_order_id && r.razorpay_signature ? { orderId: r.razorpay_order_id, signature: r.razorpay_signature } : undefined);
           } catch (error) { reset(`${error instanceof Error ? error.message : "Payment could not be verified."} (Razorpay ref ${r.razorpay_payment_id})`); }

@@ -12,12 +12,12 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
-export type Payout = "none" | "route" | "due" | "paid" | "refund_due" | "refunded";
+export type Payout = "none" | "route" | "due" | "paid" | "refund_due" | "refunded" | "disputed";
 export interface Earning { id: string; kind: "booking" | "pack"; booking_id: string | null; created_at: string; amount: number; base: number; commission: number; delivery_fee: number; partner_share: number; payout: Payout; payout_ref: string | null; paid_out_at: string | null }
 export interface PaymentRow extends Omit<Earning, "kind"> { user_id: string; senior_id: string | null; partner_kind: string | null; partner_id: string | null; routed: boolean; verified: boolean; kind: "booking" | "pack" | "care_plan" }
 
 export const PAYOUT_LABEL: Record<Payout, string> = {
-  none: "—", route: "Sent by Razorpay Route", due: "Payout due", paid: "Paid out", refund_due: "Refund due", refunded: "Refunded",
+  none: "—", route: "Sent by Razorpay Route", due: "Payout due", paid: "Paid out", refund_due: "Refund due", refunded: "Refunded", disputed: "On hold — no-show report",
 };
 
 export const myEarnings = () => rpc<Earning[]>("partner_earnings");
@@ -41,3 +41,4 @@ export const setRouteAccount = (partnerId: string, account: string) => rpc("admi
 export const setSetting = (key: keyof Settings, value: number) => rpc("admin_set_setting", { _key: SETTING_KEY[key], _value: value });
 export const grantCarePlan = (seniorId: string, days: number) => rpc<string>("admin_grant_care_plan", { _senior: seniorId, _days: days });
 export const reportNoShow = (bookingId: string) => rpc("report_no_show", { _booking: bookingId });
+export const resolveNoShow = (bookingId: string, refund: boolean) => rpc("admin_resolve_no_show", { _booking: bookingId, _refund: refund });

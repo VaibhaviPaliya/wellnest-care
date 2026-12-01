@@ -65,7 +65,7 @@ function BookingCard({ b }: { b: Booking }) {
   const [reporting, setReporting] = useState(false);
   const report = async () => {
     setReporting(true);
-    try { await reportNoShow(b.id); toast.success("Reported. WellNest will refund this session."); await refresh(); }
+    try { await reportNoShow(b.id); toast.success("Reported. WellNest will check and refund you if the partner missed it."); await refresh(); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Couldn’t send the report."); }
     finally { setReporting(false); }
   };
@@ -95,7 +95,9 @@ function BookingCard({ b }: { b: Booking }) {
       {missed && (
         <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm">
           <p className="font-semibold text-red-800">This session was never started, so it’s marked as not attended.</p>
-          {b.noShowReportedAt ? <p className="mt-1">You reported that {b.partnerName} didn’t come. WellNest will refund it{b.subscriptionId ? " (the pack credit has been returned)" : ""}.</p>
+          {b.noShowDecision === "refund" ? <p className="mt-1">WellNest approved your report: this session will be refunded{b.subscriptionId ? " and the pack credit has been returned" : ""}.</p>
+            : b.noShowDecision === "partner_paid" ? <p className="mt-1">WellNest checked your report and found the session took place, so no refund is due. Contact support if this is wrong.</p>
+            : b.noShowReportedAt ? <p className="mt-1">You reported that {b.partnerName} didn’t come. WellNest is checking and will refund you if they missed it.</p>
             : canReportNoShow(b) && cloud ? (
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span>Did {b.partnerName} not come or not start the class?</span>

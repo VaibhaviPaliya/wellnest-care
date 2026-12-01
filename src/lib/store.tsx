@@ -6,7 +6,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { canAccessBooking, canManageSenior, canTransition } from "./booking-rules";
 import { cloudMessage, loadCloud, planWrites, runOp, watchCloud, type Op, type Shared } from './cloud';
-import { demoPhoneSignIn } from './cloud.functions';
+import { phoneCodeSignIn } from './cloud.functions';
 import { toast } from 'sonner';
 import { servesPincode, type Address } from './pincode';
 import { MAX_PLANS_PER_COACH, planProblem } from './exercise';
@@ -265,7 +265,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ready, db, me, senior, medicines: seedMedicines, pendingCloud, cloud: !!cloudUserId,
     phoneSignIn: async (phone, code, ref) => {
       try {
-        const { tokenHash } = await demoPhoneSignIn({ data: { phone, code, ref } });
+        const { tokenHash } = await phoneCodeSignIn({ data: { phone, code, ref } });
         markSignInStarted();
         const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
         return error ? "Could not sign you in. Please try again." : null;
@@ -485,14 +485,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const time = (x: Date) => x.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
       const helper = ownRiders ? `${b.partnerName}'s delivery partner will be assigned shortly — track them under Bookings` : rider ? `Delivery by ${rider.name} (verified) around ${time(new Date(b.when))}` : b.videoUrl ? `${b.partnerName} · online video link in Bookings` : `${b.partnerName} arrives ${time(arrivalWindow(b).from)}–${time(arrivalWindow(b).to)}`;
       const whoRef: Notice["who"] = rider ? { kind: "delivery", id: rider.id, name: rider.name } : ownRiders ? { kind: b.type === "meal" ? "kitchen" : "pharmacy", id: b.partnerId, name: b.partnerName } : { kind: b.type === "therapy" ? "therapist" : "coach", id: b.partnerId, name: b.partnerName };
-      update((d) => ({ ...d, care: { ...d.care, subscriptions: d.care.subscriptions.map(s => s.id === subscription?.id ? { ...s, remaining: s.remaining - 1 } : s) }, bookings: [booking, ...d.bookings], notices: notifyAll(d, sid, `${visit ? "Session booked" : "Order received"}: ${b.title}`, `${who} · ${b.partnerName} · ${new Date(b.when).toLocaleString("en-IN")} · ${helper} · ${subscription ? 'Subscription credit used' : `₹${b.amount} paid via Razorpay`}`, whoRef) }));
+      update((d) => ({ ...d, care: { ...d.care, subscriptions: cloudUserId ? d.care.subscriptions /* Cloud uses the credit itself */ : d.care.subscriptions.map(s => s.id === subscription?.id ? { ...s, remaining: s.remaining - 1 } : s) }, bookings: [booking, ...d.bookings], notices: notifyAll(d, sid, `${visit ? "Session booked" : "Order received"}: ${b.title}`, `${who} · ${b.partnerName} · ${new Date(b.when).toLocaleString("en-IN")} · ${helper} · ${subscription ? 'Subscription credit used' : `₹${b.amount} paid via Razorpay`}`, whoRef) }));
       return booking;
     },
     setStatus: (id, s) => update((d) => {
       const b = d.bookings.find((x) => x.id === id);
       if (!b || !canAccessBooking(me, b) || !canTransition(b, s)) return d;
       const label = { confirmed: "Confirmed", in_progress: "Being prepared", out_for_delivery: "Out for delivery", completed: "Completed", cancelled: "Cancelled", pending_review: "Pharmacy reviewing", missed: "Not attended" }[s];
-      return { ...d, care: { ...d.care, subscriptions: d.care.subscriptions.map(sub => s === 'cancelled' && b.subscriptionId === sub.id && hasActiveSubscription(sub) ? { ...sub, remaining: Math.min(sub.sessions ?? EXERCISE_SUBSCRIPTION.sessions, sub.remaining + 1) } : sub) }, bookings: d.bookings.map((x) => (x.id === id ? { ...x, status: s } : x)), notices: notifyAll(d, b.seniorId, `${b.title}: ${label}`, b.deliveryName && ["out_for_delivery", "completed"].includes(s) ? `${b.deliveryName} · delivering from ${b.partnerName}` : `Update from ${b.partnerName}`, b.deliveryId && b.deliveryName ? { kind: "delivery", id: b.deliveryId, name: b.deliveryName } : b.type === "fitness" ? { kind: "coach", id: b.partnerId, name: b.partnerName } : undefined) };
+      return { ...d, care: { ...d.care, subscriptions: d.care.subscriptions.map(sub => !cloudUserId && s === 'cancelled' && b.subscriptionId === sub.id && hasActiveSubscription(sub) ? { ...sub, remaining: Math.min(sub.sessions ?? EXERCISE_SUBSCRIPTION.sessions, sub.remaining + 1) } : sub) }, bookings: d.bookings.map((x) => (x.id === id ? { ...x, status: s } : x)), notices: notifyAll(d, b.seniorId, `${b.title}: ${label}`, b.deliveryName && ["out_for_delivery", "completed"].includes(s) ? `${b.deliveryName} · delivering from ${b.partnerName}` : `Update from ${b.partnerName}`, b.deliveryId && b.deliveryName ? { kind: "delivery", id: b.deliveryId, name: b.deliveryName } : b.type === "fitness" ? { kind: "coach", id: b.partnerId, name: b.partnerName } : undefined) };
     }),
     review: (id, r) => {
       const b = db.bookings.find((x) => x.id === id);
