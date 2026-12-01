@@ -1554,4 +1554,8 @@ export const HI_EXTRA: Record<string, string> = {
   "Already reported": "पहले ही रिपोर्ट हो चुकी है",
   "Reports close 7 days after the session": "सत्र के 7 दिन बाद रिपोर्ट बंद हो जाती है",
   "it was never started. If they didn't come, report it under Bookings within 7 days for a refund.": "यह कभी शुरू नहीं हुआ। अगर वे नहीं आए, तो पैसे वापस पाने के लिए 7 दिनों के भीतर बुकिंग में रिपोर्ट करें।",
+  "Add a mobile number to your profile first, so we can send you a code.": "पहले अपनी प्रोफ़ाइल में मोबाइल नंबर जोड़ें, ताकि हम आपको कोड भेज सकें।",
+  "Approval code sent by SMS to": "मंज़ूरी कोड SMS से भेजा गया:",
+  "Sending code…": "कोड भेजा जा रहा है…",
+  "Administrator accounts must be removed by another administrator.": "एडमिन खाते को कोई दूसरा एडमिन ही हटा सकता है।",
 };

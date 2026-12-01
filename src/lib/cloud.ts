@@ -216,7 +216,7 @@ export async function runOp(client: Client, op: Op): Promise<void> {
       return;
     }
     case "unlink": fail((await client.from("family_links").delete().eq("family_id", op.family).eq("senior_id", op.senior)).error); return;
-    case "catalog": fail((await client.from("catalog").upsert(op.rows, { onConflict: "kind,id" })).error); return;
+    case "catalog": fail((await client.from("catalog").upsert(op.rows as Database["public"]["Tables"]["catalog"]["Insert"][], { onConflict: "kind,id" })).error); return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     case "insert": fail((await client.from(op.table).insert(op.rows as any)).error); return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

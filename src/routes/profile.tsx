@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { MobileVerify } from "@/components/MobileVerify";
+import { MobileVerify, useCountdown } from "@/components/MobileVerify";
 import { InstallApp } from "@/components/InstallApp";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type ChangeEvent, type InputHTMLAttributes } from "react";
@@ -10,7 +10,7 @@ import { addressOf } from "@/lib/pincode";
 import { HealthForm } from "@/components/HealthForm";
 import { useStore } from "@/lib/store";
 import { supabase } from "@/integrations/supabase/client";
-import { deleteMyCloudAccount } from "@/lib/account.functions";
+import { deleteMyCloudAccount, sendDeleteCode } from "@/lib/account.functions";
 import { DEMO_OTP } from "@/lib/seed";
 import type { User } from "@/lib/seed";
 
@@ -79,35 +79,33 @@ function Profile() {
 }
 
 function DeleteAccount({ me }: { me: User }) {
-  const { deleteAccount } = useStore();
+  const { deleteAccount, cloud } = useStore();
   const nav = useNavigate();
   const [step, setStep] = useState<"idle" | "code">("idle");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [cloud, setCloud] = useState(false);
+  const [sent, setSent] = useState<{ via: "sms" | "demo" | "email"; to: string; ref?: string } | null>(null);
+  const timer = useCountdown();
   const start = async () => {
     setBusy(true);
-    const { data } = await supabase.auth.getUser();
-    const isCloud = data.user?.id === me.id;
-    setCloud(isCloud);
-    if (isCloud && me.email) {
-      const { error } = await supabase.auth.signInWithOtp({ email: me.email!, options: { shouldCreateUser: false } });
-      setBusy(false);
-      if (error) return toast.error("Could not send the approval code. Please try again in a minute.");
-      toast.success(`Approval code emailed to ${me.email}.`);
-    } else { setBusy(false); toast.success(`Demo approval code sent to +91 ${me.phone}: ${DEMO_OTP}`); }
-    setStep("code");
+    try {
+      if (cloud) {
+        const r = await sendDeleteCode();
+        setSent(r); timer.start(r.resendAfter);
+        toast.success(r.via === "email" ? `Approval code emailed to ${r.to}.` : r.via === "sms" ? `Approval code sent by SMS to ${r.to}.` : `Demo mode — SMS isn't set up yet. Use code ${DEMO_OTP}.`);
+      } else {
+        setSent({ via: "demo", to: `+91 ${me.phone}` });
+        toast.success(`Demo approval code sent to +91 ${me.phone}: ${DEMO_OTP}`);
+      }
+      setCode(""); setStep("code");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not send the approval code. Please try again in a minute."); }
+    finally { setBusy(false); }
   };
   const confirm = async () => {
     setBusy(true);
     try {
-      if (cloud) {
-        if (me.email) {
-          const { error } = await supabase.auth.verifyOtp({ email: me.email, token: code, type: "email" });
-          if (error) throw new Error("That approval code is not correct or has expired.");
-        } else if (code !== DEMO_OTP) throw new Error("That approval code is not correct.");
-        await deleteMyCloudAccount();
-      } else if (code !== DEMO_OTP) throw new Error("That approval code is not correct.");
+      if (cloud) await deleteMyCloudAccount({ data: { code, ref: sent?.ref } });
+      else if (code !== DEMO_OTP) throw new Error("That approval code is not correct.");
       const err = deleteAccount();
       if (err) throw new Error(err);
       toast.success("Your account has been deleted.");
@@ -120,14 +118,19 @@ function DeleteAccount({ me }: { me: User }) {
       <h2 className="text-base font-semibold">Delete my account</h2>
       <p className="mt-1">This permanently removes your account{me.role === "senior" ? ", health data, records, bookings and family links" : " and your alerts"}. It cannot be undone.</p>
       {step === "idle" ? (
-        <Button variant="care" size="care" className="btn btn-danger mt-3 w-full sm:w-auto" disabled={busy} onClick={start}><Trash2 className="h-5 w-5" />Delete my account</Button>
+        <Button variant="care" size="care" className="btn btn-danger mt-3 w-full sm:w-auto" disabled={busy} onClick={() => void start()}><Trash2 className="h-5 w-5" />{busy ? "Sending code…" : "Delete my account"}</Button>
       ) : (
         <div className="mt-3">
-          <label htmlFor="del-code" className="mb-2 block font-bold">Enter the approval code sent to {cloud && me.email ? me.email : `+91 ${me.phone}`}</label>
-          <input id="del-code" inputMode="numeric" maxLength={8} className="field text-center text-2xl tracking-[0.4em]" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+          <label htmlFor="del-code" className="mb-2 block font-bold">Enter the approval code sent to {sent?.to}</label>
+          <input id="del-code" inputMode="numeric" autoComplete="one-time-code" maxLength={8} className="field text-center text-2xl tracking-[0.4em]" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+          {sent?.via === "demo" && <p className="mt-1 text-sm text-muted-foreground">Demo code: <strong>{DEMO_OTP}</strong></p>}
+          <p className="mt-1 text-sm">
+            {timer.left > 0 ? <span className="text-muted-foreground">Didn't get it? Resend in {timer.left}s</span>
+              : <button type="button" className="font-semibold text-primary underline" disabled={busy} onClick={() => void start()}>Resend code</button>}
+          </p>
           <div className="mt-3 flex gap-2">
             <Button variant="care" size="care" className="btn btn-outline flex-1" onClick={() => { setStep("idle"); setCode(""); }}>Keep account</Button>
-            <Button variant="care" size="care" className="btn btn-danger flex-1" disabled={busy || code.length < 6} onClick={confirm}>Delete permanently</Button>
+            <Button variant="care" size="care" className="btn btn-danger flex-1" disabled={busy || code.length < 4} onClick={() => void confirm()}>Delete permanently</Button>
           </div>
         </div>
       )}
