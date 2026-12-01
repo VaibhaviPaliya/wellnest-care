@@ -692,6 +692,10 @@ export type Database = {
         Returns: undefined
       }
       claim_rider: { Args: Record<PropertyKey, never>; Returns: number }
+      close_overdue_bookings: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       coach_delete_plan: { Args: { _id: string }; Returns: undefined }
       coach_save_packs: { Args: { _packs: Json }; Returns: Json }
       coach_save_plan: { Args: { _data: Json }; Returns: string }
@@ -817,6 +821,7 @@ export type Database = {
         Args: { _partner: string; _type: string }
         Returns: undefined
       }
+      report_no_show: { Args: { _booking: string }; Returns: undefined }
       report_plan: { Args: { _id: string; _reason: string }; Returns: boolean }
       review_certificate: {
         Args: { _approve: boolean; _id: string; _note: string }
