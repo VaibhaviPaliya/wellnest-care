@@ -267,6 +267,62 @@ export type Database = {
         }
         Relationships: []
       }
+      otp_codes: {
+        Row: {
+          attempts: number
+          code_hash: string
+          created_at: string
+          expires_at: string
+          id: string
+          phone: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          code_hash: string
+          created_at?: string
+          expires_at: string
+          id: string
+          phone: string
+          used_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          phone?: string
+          used_at?: string | null
+        }
+        Relationships: []
+      }
+      otp_requests: {
+        Row: {
+          at: string
+          id: number
+          ip: string | null
+          phone: string
+          purpose: string
+        }
+        ComputedFields: never
+        Insert: {
+          at?: string
+          id?: never
+          ip?: string | null
+          phone: string
+          purpose?: string
+        }
+        Update: {
+          at?: string
+          id?: never
+          ip?: string | null
+          phone?: string
+          purpose?: string
+        }
+        Relationships: []
+      }
       partner_certificates: {
         Row: {
           doc: string
@@ -384,6 +440,7 @@ export type Database = {
           partner_kind: string | null
           partner_share: number
           payout: string
+          payout_before_dispute: string | null
           payout_ref: string | null
           routed: boolean
           senior_id: string | null
@@ -406,6 +463,7 @@ export type Database = {
           partner_kind?: string | null
           partner_share?: number
           payout?: string
+          payout_before_dispute?: string | null
           payout_ref?: string | null
           routed?: boolean
           senior_id?: string | null
@@ -427,6 +485,7 @@ export type Database = {
           partner_kind?: string | null
           partner_share?: number
           payout?: string
+          payout_before_dispute?: string | null
           payout_ref?: string | null
           routed?: boolean
           senior_id?: string | null
@@ -662,6 +721,10 @@ export type Database = {
         Args: { _ids: string[]; _ref: string; _status: string }
         Returns: number
       }
+      admin_resolve_no_show: {
+        Args: { _booking: string; _refund: boolean }
+        Returns: undefined
+      }
       admin_set_plan_hidden: {
         Args: { _hidden: boolean; _id: string }
         Returns: undefined
@@ -674,6 +737,13 @@ export type Database = {
         Args: { _key: string; _value: number }
         Returns: undefined
       }
+      app_rates: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          key: string
+          value: number
+        }[]
+      }
       booking_quote: { Args: { _data: Json }; Returns: Json }
       can_manage_senior: { Args: { _senior: string }; Returns: boolean }
       can_view_senior: { Args: { _senior: string }; Returns: boolean }
@@ -685,6 +755,15 @@ export type Database = {
           >
         }
         Returns: boolean
+      }
+      catalog_for_me: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          data: Json
+          id: string
+          kind: string
+          ord: number
+        }[]
       }
       certificate_document: { Args: { _id: string }; Returns: string }
       choose_role: {
