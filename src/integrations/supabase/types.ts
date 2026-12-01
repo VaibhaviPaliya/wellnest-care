@@ -14,19 +14,59 @@ export type Database = {
   }
   public: {
     Tables: {
+      app_secrets: {
+        Row: {
+          name: string
+          updated_at: string
+          value: string
+        }
+        ComputedFields: never
+        Insert: {
+          name: string
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          name?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
+      }
+      app_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          value: number
+        }
+        ComputedFields: never
+        Insert: {
+          key: string
+          updated_at?: string
+          value: number
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: number
+        }
+        Relationships: []
+      }
       bookings: {
         Row: {
           booked_by: string | null
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           senior_id: string
           updated_at: string
+          can_work_booking: boolean | null
         }
+        ComputedFields: "can_work_booking"
         Insert: {
           booked_by?: string | null
           created_at?: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           senior_id: string
           updated_at?: string
@@ -34,7 +74,7 @@ export type Database = {
         Update: {
           booked_by?: string | null
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           senior_id?: string
           updated_at?: string
@@ -43,21 +83,22 @@ export type Database = {
       }
       care_items: {
         Row: {
-          data: Json
+          data: NonNullable<Json>
           id: string
           kind: string
           senior_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          data: Json
+          data: NonNullable<Json>
           id: string
           kind: string
           senior_id: string
           updated_at?: string
         }
         Update: {
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           kind?: string
           senior_id?: string
@@ -65,23 +106,61 @@ export type Database = {
         }
         Relationships: []
       }
+      care_plans: {
+        Row: {
+          created_at: string
+          ends: string
+          granted_by: string | null
+          id: string
+          payment_id: string | null
+          price: number
+          senior_id: string
+          starts: string
+          verified: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          ends: string
+          granted_by?: string | null
+          id: string
+          payment_id?: string | null
+          price: number
+          senior_id: string
+          starts: string
+          verified?: boolean
+        }
+        Update: {
+          created_at?: string
+          ends?: string
+          granted_by?: string | null
+          id?: string
+          payment_id?: string | null
+          price?: number
+          senior_id?: string
+          starts?: string
+          verified?: boolean
+        }
+        Relationships: []
+      }
       catalog: {
         Row: {
-          data: Json
+          data: NonNullable<Json>
           id: string
           kind: string
           ord: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          data: Json
+          data: NonNullable<Json>
           id: string
           kind: string
           ord?: number
           updated_at?: string
         }
         Update: {
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           kind?: string
           ord?: number
@@ -95,6 +174,7 @@ export type Database = {
           family_id: string
           senior_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           family_id: string
@@ -107,29 +187,283 @@ export type Database = {
         }
         Relationships: []
       }
+      live_presence: {
+        Row: {
+          accuracy: number | null
+          lat: number | null
+          lng: number | null
+          located_at: string | null
+          online: boolean
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accuracy?: number | null
+          lat?: number | null
+          lng?: number | null
+          located_at?: string | null
+          online?: boolean
+          user_id: string
+        }
+        Update: {
+          accuracy?: number | null
+          lat?: number | null
+          lng?: number | null
+          located_at?: string | null
+          online?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_presence_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      medicine_prices: {
+        Row: {
+          id: string
+          name: string
+          price: number
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          name: string
+          price: number
+        }
+        Update: {
+          id?: string
+          name?: string
+          price?: number
+        }
+        Relationships: []
+      }
       notices: {
         Row: {
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           senior_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           senior_id?: string | null
           user_id: string
         }
         Update: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           senior_id?: string | null
           user_id?: string
         }
         Relationships: []
+      }
+      partner_certificates: {
+        Row: {
+          doc: string
+          id: string
+          issuer: string
+          name: string
+          note: string | null
+          owner_user: string
+          partner_id: string
+          reviewed_at: string | null
+          status: string
+          uploaded_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          doc: string
+          id: string
+          issuer: string
+          name: string
+          note?: string | null
+          owner_user: string
+          partner_id: string
+          reviewed_at?: string | null
+          status?: string
+          uploaded_at?: string
+        }
+        Update: {
+          doc?: string
+          id?: string
+          issuer?: string
+          name?: string
+          note?: string | null
+          owner_user?: string
+          partner_id?: string
+          reviewed_at?: string | null
+          status?: string
+          uploaded_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_certificates_owner_user_fkey"
+            columns: ["owner_user"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      partner_payout_accounts: {
+        Row: {
+          partner_id: string
+          partner_kind: string
+          route_account: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          partner_id: string
+          partner_kind: string
+          route_account: string
+          updated_at?: string
+        }
+        Update: {
+          partner_id?: string
+          partner_kind?: string
+          route_account?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      payment_orders: {
+        Row: {
+          amount: number
+          created_at: string
+          kind: string
+          order_id: string
+          partner_id: string | null
+          routed: boolean
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          kind: string
+          order_id: string
+          partner_id?: string | null
+          routed?: boolean
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          kind?: string
+          order_id?: string
+          partner_id?: string | null
+          routed?: boolean
+          user_id?: string
+        }
+        Relationships: []
+      }
+      payments: {
+        Row: {
+          amount: number
+          base: number
+          booking_id: string | null
+          commission: number
+          created_at: string
+          delivery_fee: number
+          id: string
+          kind: string
+          order_id: string | null
+          paid_out_at: string | null
+          partner_id: string | null
+          partner_kind: string | null
+          partner_share: number
+          payout: string
+          payout_ref: string | null
+          routed: boolean
+          senior_id: string | null
+          user_id: string
+          verified: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          base?: number
+          booking_id?: string | null
+          commission?: number
+          created_at?: string
+          delivery_fee?: number
+          id: string
+          kind: string
+          order_id?: string | null
+          paid_out_at?: string | null
+          partner_id?: string | null
+          partner_kind?: string | null
+          partner_share?: number
+          payout?: string
+          payout_ref?: string | null
+          routed?: boolean
+          senior_id?: string | null
+          user_id: string
+          verified?: boolean
+        }
+        Update: {
+          amount?: number
+          base?: number
+          booking_id?: string | null
+          commission?: number
+          created_at?: string
+          delivery_fee?: number
+          id?: string
+          kind?: string
+          order_id?: string | null
+          paid_out_at?: string | null
+          partner_id?: string | null
+          partner_kind?: string | null
+          partner_share?: number
+          payout?: string
+          payout_ref?: string | null
+          routed?: boolean
+          senior_id?: string | null
+          user_id?: string
+          verified?: boolean
+        }
+        Relationships: []
+      }
+      plan_reports: {
+        Row: {
+          created_at: string
+          plan_id: string
+          reason: string
+          reporter: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          plan_id: string
+          reason: string
+          reporter: string
+        }
+        Update: {
+          created_at?: string
+          plan_id?: string
+          reason?: string
+          reporter?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_reports_reporter_fkey"
+            columns: ["reporter"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {
@@ -139,11 +473,16 @@ export type Database = {
           consent_at: string | null
           created_at: string
           health: Json | null
+          home_lat: number | null
+          home_lng: number | null
           id: string
           name: string
           phone: string | null
+          pincode: string | null
+          state: string | null
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           age?: number | null
@@ -151,9 +490,13 @@ export type Database = {
           consent_at?: string | null
           created_at?: string
           health?: Json | null
+          home_lat?: number | null
+          home_lng?: number | null
           id: string
           name?: string
           phone?: string | null
+          pincode?: string | null
+          state?: string | null
           username?: string | null
         }
         Update: {
@@ -163,12 +506,68 @@ export type Database = {
           consent_at?: string | null
           created_at?: string
           health?: Json | null
+          home_lat?: number | null
+          home_lng?: number | null
           id?: string
           name?: string
           phone?: string | null
+          pincode?: string | null
+          state?: string | null
           username?: string | null
         }
         Relationships: []
+      }
+      rider_private: {
+        Row: {
+          aadhaar_doc: string | null
+          aadhaar_name: string | null
+          created_at: string
+          delivery_id: string
+          doc_uploaded_at: string | null
+          owner_partner_id: string
+          owner_user: string
+          phone: string
+          rider_user: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aadhaar_doc?: string | null
+          aadhaar_name?: string | null
+          created_at?: string
+          delivery_id: string
+          doc_uploaded_at?: string | null
+          owner_partner_id: string
+          owner_user: string
+          phone: string
+          rider_user?: string | null
+        }
+        Update: {
+          aadhaar_doc?: string | null
+          aadhaar_name?: string | null
+          created_at?: string
+          delivery_id?: string
+          doc_uploaded_at?: string | null
+          owner_partner_id?: string
+          owner_user?: string
+          phone?: string
+          rider_user?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rider_private_owner_user_fkey"
+            columns: ["owner_user"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rider_private_rider_user_fkey"
+            columns: ["rider_user"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       tracking_sessions: {
         Row: {
@@ -186,6 +585,7 @@ export type Database = {
           stopped: boolean
           viewer_email: string | null
         }
+        ComputedFields: never
         Insert: {
           accuracy?: number | null
           booking_id: string
@@ -232,6 +632,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -249,12 +650,51 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_grant_care_plan: {
+        Args: { _days: number; _senior: string }
+        Returns: string
+      }
+      admin_hide_review: {
+        Args: { _booking: string; _hidden: boolean }
+        Returns: undefined
+      }
+      admin_mark_payout: {
+        Args: { _ids: string[]; _ref: string; _status: string }
+        Returns: number
+      }
+      admin_set_plan_hidden: {
+        Args: { _hidden: boolean; _id: string }
+        Returns: undefined
+      }
+      admin_set_route_account: {
+        Args: { _account: string; _partner: string }
+        Returns: undefined
+      }
+      admin_set_setting: {
+        Args: { _key: string; _value: number }
+        Returns: undefined
+      }
+      booking_quote: { Args: { _data: Json }; Returns: Json }
       can_manage_senior: { Args: { _senior: string }; Returns: boolean }
       can_view_senior: { Args: { _senior: string }; Returns: boolean }
+      can_work_booking: {
+        Args: {
+          _b: Omit<
+            Database["public"]["Tables"]["bookings"]["Row"],
+            Database["public"]["Tables"]["bookings"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
+      certificate_document: { Args: { _id: string }; Returns: string }
       choose_role: {
         Args: { _role: Database["public"]["Enums"]["app_role"] }
         Returns: undefined
       }
+      claim_rider: { Args: Record<PropertyKey, never>; Returns: number }
+      coach_delete_plan: { Args: { _id: string }; Returns: undefined }
+      coach_save_packs: { Args: { _packs: Json }; Returns: Json }
+      coach_save_plan: { Args: { _data: Json }; Returns: string }
       create_tracking: {
         Args: {
           _booking: string
@@ -264,6 +704,8 @@ export type Database = {
         }
         Returns: string
       }
+      dispatch_booking: { Args: { _id: string }; Returns: undefined }
+      has_care_plan: { Args: { _senior: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -271,23 +713,193 @@ export type Database = {
         }
         Returns: boolean
       }
-      is_admin: { Args: never; Returns: boolean }
+      has_role_text: { Args: { _role: string }; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_family_of: {
         Args: { _senior: string; _user: string }
         Returns: boolean
       }
+      is_partner: { Args: Record<PropertyKey, never>; Returns: boolean }
+      job_details: {
+        Args: { _booking: string }
+        Returns: {
+          address: string
+          city: string
+          home_lat: number
+          home_lng: number
+          name: string
+          phone: string
+          pincode: string
+          state: string
+        }[]
+      }
+      km: {
+        Args: { _lat1: number; _lat2: number; _lng1: number; _lng2: number }
+        Returns: number
+      }
       link_senior: { Args: { _phone: string }; Returns: string }
+      my_coach_listing: { Args: Record<PropertyKey, never>; Returns: string }
+      my_listing_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
+      my_rider_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
+      my_store: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          kind: string
+          verified: boolean
+        }[]
+      }
+      notify_senior_circle: {
+        Args: { _body: string; _senior: string; _title: string; _who: Json }
+        Returns: undefined
+      }
+      owner_of_partner: { Args: { _partner: string }; Returns: string }
+      partner_assign_rider: {
+        Args: { _booking: string; _rider: string }
+        Returns: undefined
+      }
+      partner_delete_certificate: { Args: { _id: string }; Returns: undefined }
+      partner_delete_dish: { Args: { _id: string }; Returns: undefined }
+      partner_earnings: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          amount: number
+          base: number
+          booking_id: string
+          commission: number
+          created_at: string
+          delivery_fee: number
+          id: string
+          kind: string
+          paid_out_at: string
+          partner_share: number
+          payout: string
+          payout_ref: string
+        }[]
+      }
+      partner_remove_rider: { Args: { _id: string }; Returns: undefined }
+      partner_reviews: {
+        Args: { _partner: string }
+        Returns: {
+          at: string
+          booking_id: string
+          explanation: number
+          hidden: boolean
+          punctuality: number
+          rating: number
+          reviewer: string
+          safety: number
+          text: string
+        }[]
+      }
+      partner_save_dish: { Args: { _data: Json }; Returns: string }
+      partner_save_rider: { Args: { _data: Json }; Returns: string }
+      partner_serves_senior: {
+        Args: { _senior: string; _visit_only: boolean }
+        Returns: boolean
+      }
+      partner_set_pickup: {
+        Args: { _lat: number; _lng: number }
+        Returns: undefined
+      }
+      partner_start_trip: { Args: { _booking: string }; Returns: undefined }
+      partner_update_status: {
+        Args: { _booking: string; _status: string }
+        Returns: undefined
+      }
+      partner_upload_certificate: {
+        Args: { _doc: string; _issuer: string; _name: string }
+        Returns: string
+      }
+      redispatch_for: { Args: { _partners: string[] }; Returns: undefined }
+      refresh_certifications: { Args: { _partner: string }; Returns: undefined }
+      refresh_partner_rating: {
+        Args: { _partner: string; _type: string }
+        Returns: undefined
+      }
+      report_plan: { Args: { _id: string; _reason: string }; Returns: boolean }
+      review_certificate: {
+        Args: { _approve: boolean; _id: string; _note: string }
+        Returns: undefined
+      }
+      rider_document: { Args: { _delivery_id: string }; Returns: string }
+      rider_feed: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          booking_id: string
+          data: Json
+          kind: string
+        }[]
+      }
+      rider_respond: {
+        Args: { _accept: boolean; _booking: string }
+        Returns: undefined
+      }
+      rider_update_status: {
+        Args: { _booking: string; _status: string }
+        Returns: undefined
+      }
+      rider_upload_aadhaar: {
+        Args: { _doc: string; _name: string }
+        Returns: undefined
+      }
+      save_senior_location: {
+        Args: {
+          _city: string
+          _pincode: string
+          _senior: string
+          _state: string
+        }
+        Returns: undefined
+      }
+      save_senior_pin: {
+        Args: { _lat: number; _lng: number; _senior: string }
+        Returns: undefined
+      }
       save_senior_profile: {
         Args: { _address: string; _health: Json; _senior: string }
         Returns: undefined
       }
+      set_presence: {
+        Args: {
+          _accuracy: number
+          _lat: number
+          _lng: number
+          _online: boolean
+        }
+        Returns: undefined
+      }
+      setting: { Args: { _key: string }; Returns: number }
       share_tracking: {
         Args: { _accuracy: number; _id: string; _lat: number; _lng: number }
         Returns: undefined
       }
       stop_tracking: { Args: { _id: string }; Returns: undefined }
+      submit_partner: { Args: { _data: Json; _kind: string }; Returns: string }
+      track_booking: {
+        Args: { _booking: string }
+        Returns: {
+          accuracy: number
+          home_lat: number
+          home_lng: number
+          lat: number
+          lng: number
+          located_at: string
+          pickup_lat: number
+          pickup_lng: number
+          role: string
+          status: string
+          vehicle: string
+          who: string
+        }[]
+      }
+      trust_this_update: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      valid_review: { Args: { _r: Json; _type: string }; Returns: boolean }
       visible_people: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           address: string
           age: number
@@ -295,17 +907,21 @@ export type Database = {
           consent_at: string
           email: string
           health: Json
+          home_lat: number
+          home_lng: number
           id: string
           linked_senior_ids: string[]
           name: string
           phone: string
+          pincode: string
           role: Database["public"]["Enums"]["app_role"]
+          state: string
           username: string
         }[]
       }
     }
     Enums: {
-      app_role: "senior" | "family" | "admin"
+      app_role: "senior" | "family" | "admin" | "partner" | "delivery"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -433,7 +1049,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["senior", "family", "admin"],
+      app_role: ["senior", "family", "admin", "partner", "delivery"],
     },
   },
 } as const
