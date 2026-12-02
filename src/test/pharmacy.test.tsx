@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "@/lib/revenue";
 import { seedPharmacies } from "@/lib/seed";
@@ -31,7 +32,7 @@ vi.mock("@/lib/store", () => ({
 }));
 
 import { Route } from "@/routes/pharmacy";
-const Page = (Route as unknown as { component: () => JSX.Element }).component;
+const Page = (Route as unknown as { component: () => ReactElement }).component;
 afterEach(cleanup);
 
 describe("Medicines page", () => {
