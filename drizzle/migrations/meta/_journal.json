@@ -134,6 +134,13 @@
       "when": 1796947200000,
       "tag": "0017_admin_user_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797033600000,
+      "tag": "0018_medicines_rx",
+      "breakpoints": true
     }
   ]
 }
