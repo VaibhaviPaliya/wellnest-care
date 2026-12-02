@@ -14,6 +14,46 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_audit: {
+        Row: {
+          action: string
+          admin_id: string | null
+          admin_label: string
+          at: string
+          details: NonNullable<Json>
+          id: number
+          reason: string | null
+          target_id: string | null
+          target_label: string
+          target_role: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          admin_id?: string | null
+          admin_label: string
+          at?: string
+          details?: NonNullable<Json>
+          id?: never
+          reason?: string | null
+          target_id?: string | null
+          target_label: string
+          target_role?: string | null
+        }
+        Update: {
+          action?: string
+          admin_id?: string | null
+          admin_label?: string
+          at?: string
+          details?: NonNullable<Json>
+          id?: never
+          reason?: string | null
+          target_id?: string | null
+          target_label?: string
+          target_role?: string | null
+        }
+        Relationships: []
+      }
       app_secrets: {
         Row: {
           name: string
@@ -444,7 +484,7 @@ export type Database = {
           payout_ref: string | null
           routed: boolean
           senior_id: string | null
-          user_id: string
+          user_id: string | null
           verified: boolean
         }
         ComputedFields: never
@@ -467,7 +507,7 @@ export type Database = {
           payout_ref?: string | null
           routed?: boolean
           senior_id?: string | null
-          user_id: string
+          user_id?: string | null
           verified?: boolean
         }
         Update: {
@@ -489,7 +529,7 @@ export type Database = {
           payout_ref?: string | null
           routed?: boolean
           senior_id?: string | null
-          user_id?: string
+          user_id?: string | null
           verified?: boolean
         }
         Relationships: []
@@ -709,6 +749,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_delete_user_data: {
+        Args: { _admin: string; _reason?: string; _target: string }
+        Returns: Json
+      }
       admin_grant_care_plan: {
         Args: { _days: number; _senior: string }
         Returns: string
@@ -836,6 +880,15 @@ export type Database = {
         Args: { _body: string; _senior: string; _title: string; _who: Json }
         Returns: undefined
       }
+      otp_take: {
+        Args: { _ip: string; _phone: string; _purpose?: string }
+        Returns: string
+      }
+      otp_try: {
+        Args: { _id: string; _max?: number; _phone: string }
+        Returns: Json
+      }
+      otp_use: { Args: { _id: string }; Returns: boolean }
       owner_of_partner: { Args: { _partner: string }; Returns: string }
       partner_assign_rider: {
         Args: { _booking: string; _rider: string }
@@ -893,6 +946,15 @@ export type Database = {
       partner_upload_certificate: {
         Args: { _doc: string; _issuer: string; _name: string }
         Returns: string
+      }
+      record_care_plan: {
+        Args: {
+          _payment: string
+          _price: number
+          _senior: string
+          _verified: boolean
+        }
+        Returns: Json
       }
       redispatch_for: { Args: { _partners: string[] }; Returns: undefined }
       refresh_certifications: { Args: { _partner: string }; Returns: undefined }
