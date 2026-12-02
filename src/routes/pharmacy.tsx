@@ -34,7 +34,6 @@ export const Route = createFileRoute("/pharmacy")({
 
 function Pharmacy() {
   const { db, createBooking, senior, cloud } = useStore();
-  const { medicines, loading: listLoading } = useMedicines(cloud);
   const nav = useNavigate();
   const [mode, setMode] = useState<"upload" | "select">("upload");
   const [file, setFile] = useState<string | null>(null);
@@ -47,6 +46,16 @@ function Pharmacy() {
   const pharmacies = partnersFor(db.pharmacies, "pharmacy", senior?.pincode);
   const [ph, setPh] = useState(pharmacies[0]?.id ?? "");
   const [pay, setPay] = useState(false);
+  // Each pharmacy has its own list (WellNest's defaults + its own prices and additions).
+  const { medicines, loading: listLoading } = useMedicines(cloud, ph || undefined);
+  // Switching pharmacy: drop cart items the new pharmacy doesn't sell.
+  useEffect(() => {
+    if (listLoading) return;
+    const gone = Object.keys(cart).filter((id) => !medicines.some((m) => m.id === id));
+    if (!gone.length) return;
+    setCart((c) => { const n = { ...c }; for (const id of gone) delete n[id]; return n; });
+    toast.message(`${gone.length} medicine${gone.length > 1 ? "s" : ""} in your cart ${gone.length > 1 ? "aren't" : "isn't"} sold by this pharmacy and ${gone.length > 1 ? "were" : "was"} removed.`);
+  }, [medicines, listLoading]); // eslint-disable-line react-hooks/exhaustive-deps
   // Pharmacies load after the page opens (Cloud): pick the first one once they arrive.
   useEffect(() => { if (!pharmacies.some((p) => p.id === ph) && pharmacies[0]) setPh(pharmacies[0].id); }, [pharmacies, ph]);
 
@@ -78,7 +87,7 @@ function Pharmacy() {
     if (!cloud) { setRx({ state: "error", error: "Prescription reading works when you're signed in to WellNest Cloud." }); return; }
     setRx({ state: "reading" });
     try {
-      const r = await readPrescription({ data: { file: dataUrl } });
+      const r = await readPrescription({ data: { file: dataUrl, pharmacyId: ph || undefined } });
       setRx({ state: "done", result: r });
       const found = r.lines.filter((l) => l.medicineId);
       if (found.length) {
@@ -157,7 +166,7 @@ function Pharmacy() {
                               <span><strong>{m.name}</strong> <span className="text-sm text-muted-foreground">{m.dose} · ₹{m.price}</span></span>
                               {(cart[m.id] ?? 0) > 0 ? stepper(m.id, cart[m.id], m.name) : <Button variant="care" size="care" className="btn btn-outline min-h-10" onClick={() => setQty(m.id, l.qty)}>Add again</Button>}
                             </div>
-                          ) : <p className="mt-1 text-sm">Not on WellNest’s list — the pharmacist will check it and add it.</p>}
+                          ) : <p className="mt-1 text-sm">{l.medicineId ? "Not sold by this pharmacy — choose another pharmacy, or the pharmacist will advise." : "Not on this pharmacy’s list — the pharmacist will check it and add it."}</p>}
                         </li>
                       );
                     })}

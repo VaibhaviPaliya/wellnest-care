@@ -13,11 +13,12 @@ const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
  */
 export const readPrescription = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((i: { file: string }) => {
+  .validator((i: { file: string; pharmacyId?: string }) => {
     const file = String(i?.file ?? "");
+    const pharmacyId = /^[A-Za-z0-9_-]{1,60}$/.test(String(i?.pharmacyId ?? "")) ? String(i.pharmacyId) : undefined;
     if (!FILE.test(file)) throw new Error("Choose a JPG, PNG or PDF prescription.");
     if (file.length > 2_000_000) throw new Error("This file is too large to read. Please use a photo under 1.5 MB.");
-    return { file };
+    return { file, pharmacyId };
   })
   .handler(async ({ data, context }): Promise<RxReading & { medicines: Medicine[] }> => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -33,8 +34,12 @@ export const readPrescription = createServerFn({ method: "POST" })
     const key = env("LOVABLE_API_KEY") || secrets.get("lovable_api_key");
     if (!key) throw new Error("Prescription reading isn't switched on yet. Please choose your medicines from the list, or send the prescription and the pharmacist will add them.");
 
-    const { data: rows } = await admin.from("medicine_prices").select("*").order("name");
-    const medicines: Medicine[] = ((rows ?? []) as Record<string, unknown>[])
+    // The chosen pharmacy's list (0019), read as the signed-in user; older Cloud: the default list.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const userDb = context.supabase as any;
+    let listed = await userDb.rpc("medicine_list", { _pharmacy: data.pharmacyId ?? null });
+    if (listed.error) listed = await admin.from("medicine_prices").select("*").order("name");
+    const medicines: Medicine[] = ((listed.data ?? []) as Record<string, unknown>[])
       .filter((r) => r["active"] !== false)
       .map((r) => ({ id: String(r["id"]), name: String(r["name"]), dose: String(r["dose"] ?? ""), price: Number(r["price"]) }));
 

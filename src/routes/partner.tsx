@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { PharmacyMedicines } from "@/components/PharmacyMedicines";
 import { safeFileUrl } from "@/lib/safeUrl";
 import { CoachPacks } from "@/components/Packs";
 import { MyCertificates } from "@/components/Certificates";
@@ -64,6 +65,7 @@ function PartnerDashboard() {
         <>
           <ListingSummary kind={kind} listing={listing} />
           {(kind === "pharmacy" || kind === "kitchen") && listing.verified && <DeliveryTeam store={listing} />}
+          {kind === "pharmacy" && <PharmacyMedicines />}
           {kind === "kitchen" && listing.verified && <Menu kitchen={listing as Kitchen} />}
           {kind === "coach" && listing.verified && <CoachPlans coachId={listing.id} />}
           {kind === "coach" && listing.verified && <CoachPacks coach={listing as Coach} />}

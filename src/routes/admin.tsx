@@ -17,7 +17,6 @@ import { formatAddress } from '@/lib/pincode';
 import { riderDocument, riderStatus, RIDER_STATUS_LABEL } from '@/lib/riders';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { AdminUsers } from '@/components/AdminUsers';
-import { AdminMedicines } from '@/components/AdminMedicines';
 import type { Coach, Kitchen, PartnerType, Pharmacy } from '@/lib/seed';
 
 export const Route = createFileRoute("/admin")({
@@ -34,7 +33,7 @@ export const Route = createFileRoute("/admin")({
   component: () => <Shell roles={["admin"]}><Admin /></Shell>,
 });
 
-type Tab = "partners" | "users" | "medicines" | "dishes" | "orders" | 'care' | "revenue";
+type Tab = "partners" | "users" | "dishes" | "orders" | 'care' | "revenue";
 
 function Admin() {
   const { db, toggleVerify, toggleDishTag, resetDemo, setStatus, setPartnerPhoto } = useStore();
@@ -62,7 +61,7 @@ function Admin() {
         {stats.map(([l, v]) => <div key={l} className="surface p-4"><p className="font-display text-2xl font-bold">{v}</p><p className="text-muted-foreground">{l}</p></div>)}
       </div>
       <div className="my-6 flex flex-wrap gap-2">
-        {([["partners", `Partner verification${pendingApps.length + pendingRiders ? ` (${pendingApps.length + pendingRiders} new)` : ""}`], ["users", "Users"], ["medicines", "Medicines"], ["dishes", "Dish health tags"], ["orders", "Orders & bookings"], ['care', 'Plans, menus & reviews'], ["revenue", "Revenue & payouts"]] as const).map(([k, l]) => <Button variant="care" size="care" key={k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</Button>)}
+        {([["partners", `Partner verification${pendingApps.length + pendingRiders ? ` (${pendingApps.length + pendingRiders} new)` : ""}`], ["users", "Users"], ["dishes", "Dish health tags"], ["orders", "Orders & bookings"], ['care', 'Plans, menus & reviews'], ["revenue", "Revenue & payouts"]] as const).map(([k, l]) => <Button variant="care" size="care" key={k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</Button>)}
       </div>
 
       {tab === "partners" && (
@@ -105,7 +104,6 @@ function Admin() {
         </div>
       )}
       {tab === "users" && <AdminUsers />}
-      {tab === "medicines" && <AdminMedicines />}
       {tab === 'care' && <CareAdmin />}
       {tab === "revenue" && <AdminRevenue />}
 
